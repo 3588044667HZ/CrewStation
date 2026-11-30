@@ -21,6 +21,7 @@ export const groupNames = {
   "server.location": "location",
   "server.agent": "agents",
   "server.session": "sessions",
+  "server.agent-teams": "agentTeams",
   "server.message": "messages",
   "server.model": "models",
   "server.provider": "providers",

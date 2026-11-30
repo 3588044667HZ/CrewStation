@@ -37,6 +37,10 @@ import type {
   SessionsInterruptOutput,
   SessionsMessageInput,
   SessionsMessageOutput,
+  AgentTeamsBlackboardInput,
+  AgentTeamsBlackboardOutput,
+  AgentTeamsInboxInput,
+  AgentTeamsInboxOutput,
   MessagesListInput,
   MessagesListOutput,
   ModelsListInput,
@@ -515,6 +519,32 @@ export function make(options: ClientOptions) {
           {
             method: "GET",
             path: `/api/session/${encodeURIComponent(input.sessionID)}/message/${encodeURIComponent(input.messageID)}`,
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+    },
+    agentTeams: {
+      blackboard: (input: AgentTeamsBlackboardInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: AgentTeamsBlackboardOutput }>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/blackboard`,
+            query: { prefix: input["prefix"] },
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      inbox: (input: AgentTeamsInboxInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: AgentTeamsInboxOutput }>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/inbox`,
+            query: { unread: input["unread"], limit: input["limit"] },
             successStatus: 200,
             declaredStatuses: [404, 400, 401],
             empty: false,

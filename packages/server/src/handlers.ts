@@ -1,5 +1,6 @@
 import { Layer } from "effect"
 import { MessageHandler } from "./handlers/message"
+import { AgentTeamsHandler } from "./handlers/agent-teams"
 import { ModelHandler } from "./handlers/model"
 import { ProviderHandler } from "./handlers/provider"
 import { SessionHandler } from "./handlers/session"
@@ -29,6 +30,7 @@ export const handlers = Layer.mergeAll(
   AgentHandler,
   SessionHandler,
   MessageHandler,
+  AgentTeamsHandler,
   ModelHandler,
   ProviderHandler,
   IntegrationHandler,

@@ -71,6 +71,8 @@ import { PtyTicket } from "@opencode-ai/core/pty/ticket"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionV2 } from "@opencode-ai/core/session"
+import { SessionBlackboard } from "@opencode-ai/core/session/blackboard"
+import { SessionMailbox } from "@opencode-ai/core/session/mailbox"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import * as SessionExecutionLocal from "@opencode-ai/core/session/execution/local"
 import { lazy } from "@/util/lazy"
@@ -245,6 +247,8 @@ const app = LayerNode.group([
   Todo.node,
   Blackboard.node,
   Mailbox.node,
+  SessionBlackboard.node,
+  SessionMailbox.node,
   Session.node,
   SessionProjector.node,
   SessionStatus.node,

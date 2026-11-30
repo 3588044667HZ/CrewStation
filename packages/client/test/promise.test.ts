@@ -9,6 +9,7 @@ test("exposes every standard HTTP API group", () => {
     "location",
     "agents",
     "sessions",
+    "agentTeams",
     "messages",
     "models",
     "providers",
@@ -22,6 +23,8 @@ test("exposes every standard HTTP API group", () => {
     "ptys",
     "questions",
     "references",
+    "server.project",
+    "server.mcp",
     "projectCopies",
     "backup",
   ])
@@ -53,6 +56,56 @@ test("sessions.get returns the wire projection", async () => {
   const result = await client.sessions.get({ sessionID: "ses_test" })
 
   expect(result.time.created).toBe(1_717_171_717_000)
+})
+
+test("agent teams endpoints use the current session API", async () => {
+  const requests: string[] = []
+  const client = OpenCode.make({
+    baseUrl: "http://localhost:3000",
+    fetch: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      requests.push(url)
+      if (url.includes("/blackboard")) {
+        return Response.json({
+          data: [
+            {
+              rootSessionID: "ses_test",
+              key: "alpha",
+              value: "first",
+              version: 1,
+              timeCreated: 1,
+              timeUpdated: 2,
+            },
+          ],
+        })
+      }
+      return Response.json({
+        data: [
+          {
+            id: "msg_test",
+            rootSessionID: "ses_test",
+            fromSessionID: "ses_peer",
+            toSessionID: "ses_test",
+            kind: "note",
+            body: "hello",
+            hop: 1,
+            status: "queued",
+            timeCreated: 3,
+          },
+        ],
+      })
+    },
+  })
+
+  const board = await client.agentTeams.blackboard({ sessionID: "ses_test", prefix: "a" })
+  const inbox = await client.agentTeams.inbox({ sessionID: "ses_test", unread: true, limit: 2 })
+
+  expect(board).toMatchObject([{ key: "alpha", value: "first" }])
+  expect(inbox).toMatchObject([{ id: "msg_test", status: "queued" }])
+  expect(requests).toEqual([
+    "http://localhost:3000/api/session/ses_test/blackboard?prefix=a",
+    "http://localhost:3000/api/session/ses_test/inbox?unread=true&limit=2",
+  ])
 })
 
 test("events.subscribe exposes the Promise event stream wire projection", async () => {
@@ -123,7 +176,7 @@ test("session methods use the public HTTP contract", async () => {
   })
   const admitted = await client.sessions.prompt({
     sessionID: "ses_test",
-    prompt: { text: "Hello" },
+    text: "Hello",
     resume: false,
   })
   await client.sessions.compact({ sessionID: "ses_test" })
@@ -167,7 +220,7 @@ test("session methods use the public HTTP contract", async () => {
   const body = requests.find((request) => request.url.endsWith("/api/session/ses_test/prompt"))?.init?.body
   if (typeof body !== "string") throw new Error("Expected JSON request body")
   expect(JSON.parse(body)).toEqual({
-    prompt: { text: "Hello" },
+    text: "Hello",
     resume: false,
   })
 })

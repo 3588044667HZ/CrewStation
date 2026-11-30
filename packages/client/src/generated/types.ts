@@ -1852,6 +1852,46 @@ export type SessionsMessageOutput = {
       }
 }["data"]
 
+export type AgentTeamsBlackboardInput = {
+  readonly sessionID: { readonly sessionID: string }["sessionID"]
+  readonly prefix?: { readonly prefix?: string | undefined }["prefix"]
+}
+
+export type AgentTeamsBlackboardOutput = {
+  readonly data: ReadonlyArray<{
+    readonly rootSessionID: string
+    readonly key: string
+    readonly value: string
+    readonly authorSessionID?: string | undefined
+    readonly authorAgent?: string | undefined
+    readonly version: number
+    readonly timeCreated: number
+    readonly timeUpdated: number
+  }>
+}["data"]
+
+export type AgentTeamsInboxInput = {
+  readonly sessionID: { readonly sessionID: string }["sessionID"]
+  readonly unread?: { readonly unread?: boolean | undefined; readonly limit?: number | undefined }["unread"]
+  readonly limit?: { readonly unread?: boolean | undefined; readonly limit?: number | undefined }["limit"]
+}
+
+export type AgentTeamsInboxOutput = {
+  readonly data: ReadonlyArray<{
+    readonly id: string
+    readonly rootSessionID: string
+    readonly fromSessionID: string
+    readonly fromAgent?: string | undefined
+    readonly toSessionID: string
+    readonly kind: string
+    readonly body: string
+    readonly hop: number
+    readonly replyTo?: string | undefined
+    readonly status: string
+    readonly timeCreated: number
+  }>
+}["data"]
+
 export type MessagesListInput = {
   readonly sessionID: { readonly sessionID: string }["sessionID"]
   readonly limit?: {
