@@ -5,7 +5,7 @@ import { Effect, Layer, Schema } from "effect"
 import { makeLocationNode } from "../effect/app-node"
 import { PermissionV2 } from "../permission"
 import { optional } from "../schema"
-import { SessionExecution } from "../session/execution"
+import { SessionControl } from "../session/control"
 import { Mailbox } from "../session/mailbox"
 import { SessionMessage } from "../session/message"
 import { SessionSchema } from "../session/schema"
@@ -76,7 +76,7 @@ export const layerWith = (options: Partial<Options> = {}) =>
       const tools = yield* Tools.Service
       const store = yield* SessionStore.Service
       const mailbox = yield* Mailbox.Service
-      const execution = yield* SessionExecution.Service
+      const execution = yield* SessionControl.Service
       const permission = yield* PermissionV2.Service
       const settings = { ...defaults, ...options }
       const sent = new Map<SessionSchema.ID, number[]>()
@@ -166,7 +166,7 @@ export const nodeWith = (options: Partial<Options> = {}) =>
   makeLocationNode({
     name: "tool/agent-send",
     layer: layerWith(options),
-    deps: [ToolRegistry.node, PermissionV2.node, SessionStore.node, Mailbox.node, SessionExecution.node],
+    deps: [ToolRegistry.node, PermissionV2.node, SessionStore.node, Mailbox.node, SessionControl.node],
   })
 
 export const node = nodeWith()

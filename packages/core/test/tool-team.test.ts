@@ -12,7 +12,7 @@ import { ProjectTable } from "@opencode-ai/core/project/sql"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
-import { SessionExecution } from "@opencode-ai/core/session/execution"
+import { SessionControl } from "@opencode-ai/core/session/control"
 import { SessionMessage } from "@opencode-ai/core/session/message"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
@@ -51,14 +51,13 @@ const permission = Layer.succeed(
 const active = new Set<SessionV2.ID>()
 const interruptions: SessionV2.ID[] = []
 const execution = Layer.succeed(
-  SessionExecution.Service,
-  SessionExecution.Service.of({
+  SessionControl.Service,
+  SessionControl.Service.of({
     active: Effect.sync(() => new Set(active)),
     interrupt: (sessionID) =>
       Effect.sync(() => {
         interruptions.push(sessionID)
       }),
-    resume: () => Effect.die("unused"),
     wake: () => Effect.die("unused"),
   }),
 )
@@ -79,7 +78,6 @@ const it = testEffect(
       EventV2.node,
       SessionProjector.node,
       SessionStore.node,
-      SessionV2.node,
       ToolRegistry.node,
       ToolRegistry.toolsNode,
       TeamTool.node,
@@ -87,7 +85,7 @@ const it = testEffect(
     [
       [ProjectV2.node, projects],
       [PermissionV2.node, permission],
-      [SessionExecution.node, execution],
+      [SessionControl.node, execution],
       [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
     ],
   ),

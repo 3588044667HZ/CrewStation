@@ -8,7 +8,7 @@ import { makeLocationNode } from "../effect/app-node"
 import { PermissionV2 } from "../permission"
 import { optional } from "../schema"
 import { fromRow } from "../session/info"
-import { SessionExecution } from "../session/execution"
+import { SessionControl } from "../session/control"
 import { SessionMessage } from "../session/message"
 import { SessionSchema } from "../session/schema"
 import { SessionMessageTable, SessionTable } from "../session/sql"
@@ -75,7 +75,7 @@ const layer = Layer.effectDiscard(
     const tools = yield* Tools.Service
     const permission = yield* PermissionV2.Service
     const store = yield* SessionStore.Service
-    const execution = yield* SessionExecution.Service
+    const execution = yield* SessionControl.Service
     const db = (yield* Database.Service).db
 
     const listChildren = (parentID: SessionSchema.ID, limit: number) =>
@@ -279,7 +279,7 @@ const layer = Layer.effectDiscard(
 export const node = makeLocationNode({
   name: "tool/team",
   layer,
-  deps: [ToolRegistry.node, PermissionV2.node, SessionStore.node, SessionExecution.node, Database.node],
+  deps: [ToolRegistry.node, PermissionV2.node, SessionStore.node, SessionControl.node, Database.node],
 })
 
 function renderStop(results: readonly StopResult[]): Output {

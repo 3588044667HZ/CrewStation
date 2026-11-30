@@ -10,7 +10,7 @@ import { ProjectV2 } from "@opencode-ai/core/project"
 import { ProjectTable } from "@opencode-ai/core/project/sql"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
-import { SessionExecution } from "@opencode-ai/core/session/execution"
+import { SessionControl } from "@opencode-ai/core/session/control"
 import { Mailbox } from "@opencode-ai/core/session/mailbox"
 import { AgentMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionStore } from "@opencode-ai/core/session/store"
@@ -48,10 +48,9 @@ const permission = Layer.succeed(
 )
 
 const execution = Layer.succeed(
-  SessionExecution.Service,
-  SessionExecution.Service.of({
+  SessionControl.Service,
+  SessionControl.Service.of({
     active: Effect.sync(() => new Set(activeSessions)),
-    resume: () => Effect.void,
     wake: (sessionID) =>
       Effect.sync(() => {
         wakeCalls.push(sessionID)
@@ -74,7 +73,7 @@ const it = testEffect(
     ]),
     [
       [PermissionV2.node, permission],
-      [SessionExecution.node, execution],
+      [SessionControl.node, execution],
       [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
     ],
   ),
@@ -94,7 +93,7 @@ const itQueued = testEffect(
     ]),
     [
       [PermissionV2.node, permission],
-      [SessionExecution.node, execution],
+      [SessionControl.node, execution],
       [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
       [AgentSendTool.node, AgentSendTool.nodeWith({ wakeIdle: false })],
     ],
