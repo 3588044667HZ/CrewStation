@@ -292,7 +292,7 @@ export function createRoutes(
   corsOptions?: CorsOptions,
   auth: Layer.Layer<ServerAuth.Config, EffectConfig.ConfigError> = ServerAuth.Config.layer,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
-  const locationServiceMapV2 = buildLocationServiceMap()
+  const locationServiceMapV2 = buildLocationServiceMap([[SessionExecution.node, SessionExecutionLocal.node]])
 
   return Layer.mergeAll(
     rootApiRoutes,

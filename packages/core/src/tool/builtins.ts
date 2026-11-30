@@ -2,7 +2,10 @@ export * as BuiltInTools from "./builtins"
 
 import { makeLocationNode } from "../effect/app-node"
 import { Layer } from "effect"
+import { AgentInboxTool } from "./agent-inbox"
+import { AgentSendTool } from "./agent-send"
 import { BashTool } from "./bash"
+import { BlackboardTool } from "./blackboard"
 import { ApplyPatchTool } from "./apply-patch"
 import { ContextCompactTool } from "./context-compact"
 import { EditTool } from "./edit"
@@ -11,6 +14,7 @@ import { GrepTool } from "./grep"
 import { QuestionTool } from "./question"
 import { ReadTool } from "./read"
 import { SkillTool } from "./skill"
+import { TeamTool } from "./team"
 import { TodoWriteTool } from "./todowrite"
 import { WebFetchTool } from "./webfetch"
 import { WebSearchTool } from "./websearch"
@@ -33,8 +37,11 @@ export const node = makeLocationNode({
   name: "built-in-tools",
   layer: Layer.empty,
   deps: [
+    AgentInboxTool.node,
+    AgentSendTool.node,
     ApplyPatchTool.node,
     BashTool.node,
+    BlackboardTool.node,
     ContextCompactTool.node,
     EditTool.node,
     GlobTool.node,
@@ -42,6 +49,7 @@ export const node = makeLocationNode({
     QuestionTool.node,
     ReadTool.node,
     SkillTool.node,
+    TeamTool.node,
     TodoWriteTool.node,
     WebFetchTool.node,
     WebSearchTool.node,

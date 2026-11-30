@@ -28,6 +28,7 @@ import { ContextSnapshotDecodeError } from "@opencode-ai/core/session/error"
 import { SessionCompactionRequest } from "@opencode-ai/core/session/compaction-request"
 import { SessionEvent } from "@opencode-ai/core/session/event"
 import { SessionInput } from "@opencode-ai/core/session/input"
+import { Mailbox } from "@opencode-ai/core/session/mailbox"
 import { SessionMessage } from "@opencode-ai/core/session/message"
 import { Prompt } from "@opencode-ai/core/session/prompt"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
@@ -276,6 +277,7 @@ const it = testEffect(
       QuestionV2.node,
       SessionProjector.node,
       SessionStore.node,
+      Mailbox.node,
       ApplicationTools.node,
       AgentV2.node,
       ToolRegistry.node,
@@ -628,6 +630,35 @@ describe("SessionRunnerLLM", () => {
           ],
         },
       ])
+    }),
+  )
+
+  it.effect("flushes queued peer mail as synthetic context before the next turn", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const mailbox = yield* Mailbox.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Continue" }), resume: false })
+      yield* mailbox.record({
+        id: SessionMessage.ID.create(),
+        fromSessionID: sessionID,
+        fromAgent: "build",
+        toSessionID: sessionID,
+        kind: "note",
+        body: "peer update",
+        hop: 1,
+        status: "queued",
+      })
+
+      const request = yield* Effect.gen(function* () {
+        yield* session.resume(sessionID)
+        return requests.at(-1)!
+      })
+
+      expect(userTexts(request).some((text) => text.includes("[peer-message") && text.includes("peer update"))).toBe(
+        true,
+      )
+      expect(yield* mailbox.list({ sessionID, unreadOnly: true })).toEqual([])
     }),
   )
 
