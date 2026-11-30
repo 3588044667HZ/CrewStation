@@ -20,6 +20,13 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/cli/Daemon") {}
 
+const DefaultPort = "4100"
+
+const port = (() => {
+  const value = process.env.OPENCODE_V2_PORT
+  return value && /^\d+$/.test(value) ? value : DefaultPort
+})()
+
 const Registration = Schema.Struct({
   id: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
@@ -111,7 +118,14 @@ export const layer = Layer.effect(
       const existing = yield* healthy().pipe(Effect.option)
       const found = Option.getOrUndefined(existing)
       const compiled = path.basename(process.execPath).replace(/\.exe$/, "") !== "bun"
-      if (found?.version === InstallationVersion && compiled) return found.url
+      const currentPort = found ? (() => {
+        try {
+          return new URL(found.url).port
+        } catch {
+          return undefined
+        }
+      })() : undefined
+      if (found?.version === InstallationVersion && compiled && currentPort === port) return found.url
       if (found) yield* stopProcess(found).pipe(Effect.ignore)
 
       const entrypoint = compiled ? undefined : process.argv[1]
@@ -119,7 +133,7 @@ export const layer = Layer.effect(
         return yield* Effect.fail(new Error("Failed to resolve CLI entrypoint"))
       yield* Effect.try({
         try: () => {
-          spawn(process.execPath, [...(entrypoint ? [entrypoint] : []), "serve", "--register"], {
+          spawn(process.execPath, [...(entrypoint ? [entrypoint] : []), "serve", "--port", port, "--register"], {
             detached: true,
             stdio: "ignore",
           }).unref()

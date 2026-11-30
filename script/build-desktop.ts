@@ -74,7 +74,6 @@ const channel = (() => {
   return input
 })()
 process.env.OPENCODE_CHANNEL = channel
-const desktopSidecar = process.env.OPENCODE_DESKTOP_SIDECAR === "v2" ? "v2" : "v1"
 
 const step = (name: string) => console.log(`\n==> ${name}`)
 
@@ -127,30 +126,13 @@ async function backend(semantic: boolean) {
   const names = cliNames()
   const destination = path.join(desktopDir, "resources", names.resource)
 
-  if (desktopSidecar === "v2") {
-    step("构建 V2 CLI (lildax)")
-    await $`bun run build --single --skip-install`.cwd(path.join(root, "packages/cli"))
-    const target = platformTarget().replace("opencode-", "cli-")
-    const built = path.join(
-      root,
-      "packages/cli/dist",
-      target,
-      "bin",
-      process.platform === "win32" ? "lildax.exe" : "lildax",
-    )
-    const info = await stat(built).catch(() => undefined)
-    if (!info?.isFile()) throw new Error(`V2 CLI missing: ${built}`)
-    await cp(built, destination, { force: true })
-    console.log(`  v2 cli: ${destination} (${(info.size / 1e6).toFixed(1)} MB)`)
-  } else {
-    step("构建 standalone CLI (无内嵌 Web UI)")
-    await $`bun run build:server --skip-install --no-web`.cwd(root)
-    const built = path.join(opencodeDir, "dist-server", platformTarget(), "bin", names.built)
-    const info = await stat(built).catch(() => undefined)
-    if (!info?.isFile()) throw new Error(`standalone CLI missing: ${built}`)
-    await cp(built, destination, { force: true })
-    console.log(`  cli: ${destination} (${(info.size / 1e6).toFixed(1)} MB)`)
-  }
+  step("构建 standalone CLI (无内嵌 Web UI)")
+  await $`bun run build:server --skip-install --no-web`.cwd(root)
+  const built = path.join(opencodeDir, "dist-server", platformTarget(), "bin", names.built)
+  const info = await stat(built).catch(() => undefined)
+  if (!info?.isFile()) throw new Error(`standalone CLI missing: ${built}`)
+  await cp(built, destination, { force: true })
+  console.log(`  cli: ${destination} (${(info.size / 1e6).toFixed(1)} MB)`)
   if (semantic) {
     step("构建语义引擎 jar")
     await $`bun run script/build-semantic.ts --require`.cwd(root)

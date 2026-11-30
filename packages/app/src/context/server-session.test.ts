@@ -213,6 +213,45 @@ describe("server session", () => {
     expect(ctx.store.data.part.msg_2_assistant).toMatchObject([{ type: "text", text: "world" }])
   })
 
+  test("projects current V2 session event names", () => {
+    const ctx = setup({ child: session("child") })
+    ctx.store.remember(session("child"))
+    ctx.store.set("session_message", "child", [
+      { id: "msg_user", type: "user", text: "hello", time: { created: 1 } },
+    ])
+    const apply = (input: object) => ctx.store.applyV2(input as OpenCodeEvent)
+
+    apply({
+      id: "evt_step",
+      type: "session.next.step.started",
+      data: {
+        timestamp: 2,
+        sessionID: "child",
+        assistantMessageID: "msg_assistant",
+        agent: "build",
+        model: { id: "model", providerID: "provider" },
+      },
+    })
+    apply({
+      id: "evt_text_start",
+      type: "session.next.text.started",
+      data: { timestamp: 3, sessionID: "child", assistantMessageID: "msg_assistant", textID: "text-0" },
+    })
+    apply({
+      id: "evt_text_delta",
+      type: "session.next.text.delta",
+      data: { timestamp: 4, sessionID: "child", assistantMessageID: "msg_assistant", textID: "text-0", delta: "world" },
+    })
+
+    expect(ctx.store.data.session_message.child?.at(-1)).toMatchObject({
+      id: "msg_assistant",
+      type: "assistant",
+      content: [{ type: "text", text: "world" }],
+    })
+    expect(ctx.store.data.message.child?.map((message) => message.id)).toEqual(["msg_user", "msg_assistant"])
+    expect(ctx.store.data.part.msg_assistant).toMatchObject([{ type: "text", text: "world" }])
+  })
+
   test("resolves lineage by session ID without directory", async () => {
     const ctx = setup({ child: session("child", "root"), root: session("root") })
 
@@ -231,6 +270,16 @@ describe("server session", () => {
     expect(ctx.get).toEqual([{ sessionID: "root" }])
     expect(ctx.messages).toEqual([{ sessionID: "root", limit: 20, before: undefined }])
     expect(ctx.store.data.message.root).toEqual([])
+  })
+
+  test("refreshes an empty session with a positive page size", async () => {
+    const ctx = setup({ root: session("root") })
+    await ctx.store.sync("root")
+    ctx.messages.length = 0
+
+    await ctx.store.sync("root", { force: true })
+
+    expect(ctx.messages).toEqual([{ sessionID: "root", limit: 20, before: undefined }])
   })
 
   test("loads current session content through the current message API", async () => {

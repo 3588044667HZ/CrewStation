@@ -107,9 +107,7 @@ export const SAMPLE_READ_WARNINGS: Protocol.ReadViewContent = {
   content: [{ line: 1, text: "def load(self, path):" }],
   coverage: { read: [[1, 1]], unread: [[2, 320]] },
   diagnostics: [],
-  warnings: [
-    "some analysis is unavailable; content is still usable",
-  ],
+  warnings: ["some analysis is unavailable; content is still usable"],
 }
 
 export const SAMPLE_READ_WARNINGS_RENDER = [
@@ -351,14 +349,14 @@ export const SAMPLE_EDIT_TRANSACTION_FAILURE: Protocol.EditTransactionFailure = 
       match_count: 3,
       locations: [42, 67, 89],
     },
-    hint: "提供更多上下文使锚点唯一，或调用 fallback_option_direct",
+    hint: "提供更多上下文使锚点唯一，或直接使用 edit/write 工具",
   },
 }
 
 export const SAMPLE_EDIT_TRANSACTION_FAILURE_RENDER = [
   "edit_transaction FAILED: anchor not unique in src/core/engine.ts (change 2/3)",
   '  "return json.load(data)" matches 3 locations [L42, L67, L89]',
-  "  hint: 提供更多上下文使锚点唯一，或调用 fallback_option_direct",
+  "  hint: 提供更多上下文使锚点唯一，或直接使用 edit/write 工具",
   "  所有文件均未修改",
 ].join("\n")
 

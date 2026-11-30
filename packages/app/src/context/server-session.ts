@@ -185,6 +185,131 @@ function reconcileFetched<T extends { id: string }>(
 
 type ServerSessionOptions = { retry?: typeof retry; protocol?: Promise<"v1" | "v2"> }
 
+type CurrentEvent = {
+  id: string
+  type: string
+  metadata?: Record<string, unknown>
+  created?: number
+  data: Record<string, unknown>
+}
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+
+const idOrdinal = (value: unknown) => {
+  if (typeof value !== "string") return 0
+  const match = /(\d+)$/.exec(value)
+  return match ? Number(match[1]) : 0
+}
+
+function normalizeSessionEvent(input: OpenCodeEvent): OpenCodeEvent {
+  const event = input as unknown as CurrentEvent
+  const type = String(event.type)
+  if (!type.startsWith("session.next.")) return input
+  const data = event.data ?? {}
+  const timestamp = typeof data.timestamp === "number" ? data.timestamp : event.created
+  const base = { ...event, ...(timestamp === undefined ? {} : { created: timestamp }), data }
+  switch (type) {
+    case "session.next.prompt.admitted":
+    case "session.next.prompted": {
+      const prompt = record(data.prompt) ?? {}
+      const input = {
+        type: "user" as const,
+        data: {
+          text: typeof prompt.text === "string" ? prompt.text : "",
+          ...(Array.isArray(prompt.files) ? { files: prompt.files } : {}),
+          ...(Array.isArray(prompt.agents) ? { agents: prompt.agents } : {}),
+        },
+      }
+      return {
+        ...base,
+        type: type === "session.next.prompt.admitted" ? "session.input.admitted" : "session.input.promoted",
+        data: { inputID: data.messageID, input },
+      } as unknown as OpenCodeEvent
+    }
+    case "session.next.agent.switched":
+      return { ...base, type: "session.agent.selected" } as unknown as OpenCodeEvent
+    case "session.next.model.switched":
+      return { ...base, type: "session.model.selected" } as unknown as OpenCodeEvent
+    case "session.next.synthetic":
+      return { ...base, type: "session.synthetic" } as unknown as OpenCodeEvent
+    case "session.next.shell.started":
+      return { ...base, type: "session.shell.started" } as unknown as OpenCodeEvent
+    case "session.next.shell.ended":
+      return { ...base, type: "session.shell.ended" } as unknown as OpenCodeEvent
+    case "session.next.step.started":
+      return { ...base, type: "session.step.started" } as unknown as OpenCodeEvent
+    case "session.next.step.ended":
+      return { ...base, type: "session.step.ended" } as unknown as OpenCodeEvent
+    case "session.next.step.failed":
+      return { ...base, type: "session.step.failed" } as unknown as OpenCodeEvent
+    case "session.next.text.started":
+      return { ...base, type: "session.text.started", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
+    case "session.next.text.delta":
+      return { ...base, type: "session.text.delta", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
+    case "session.next.text.ended":
+      return { ...base, type: "session.text.ended", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
+    case "session.next.reasoning.started":
+      return { ...base, type: "session.reasoning.started", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
+    case "session.next.reasoning.delta":
+      return { ...base, type: "session.reasoning.delta", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
+    case "session.next.reasoning.ended":
+      return { ...base, type: "session.reasoning.ended", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
+    case "session.next.tool.input.started":
+      return { ...base, type: "session.tool.input.started" } as unknown as OpenCodeEvent
+    case "session.next.tool.input.delta":
+      return { ...base, type: "session.tool.input.delta" } as unknown as OpenCodeEvent
+    case "session.next.tool.input.ended":
+      return { ...base, type: "session.tool.input.ended" } as unknown as OpenCodeEvent
+    case "session.next.tool.called": {
+      const provider = record(data.provider) ?? {}
+      return {
+        ...base,
+        type: "session.tool.called",
+        data: { ...data, executed: provider.executed ?? false, state: provider.metadata },
+      } as unknown as OpenCodeEvent
+    }
+    case "session.next.tool.progress":
+      return { ...base, type: "session.tool.progress", data: { ...data, metadata: data.structured } } as unknown as OpenCodeEvent
+    case "session.next.tool.success": {
+      const provider = record(data.provider) ?? {}
+      return {
+        ...base,
+        type: "session.tool.success",
+        data: { ...data, executed: provider.executed ?? false, metadata: data.structured },
+      } as unknown as OpenCodeEvent
+    }
+    case "session.next.tool.failed": {
+      const provider = record(data.provider) ?? {}
+      return {
+        ...base,
+        type: "session.tool.failed",
+        data: { ...data, executed: provider.executed ?? false, metadata: data.structured },
+      } as unknown as OpenCodeEvent
+    }
+    case "session.next.compaction.started":
+      return { ...base, type: "session.compaction.started" } as unknown as OpenCodeEvent
+    case "session.next.compaction.delta":
+      return { ...base, type: "session.compaction.delta" } as unknown as OpenCodeEvent
+    case "session.next.compaction.ended":
+      return { ...base, type: "session.compaction.ended" } as unknown as OpenCodeEvent
+    case "session.next.compaction.failed":
+      return { ...base, type: "session.compaction.failed" } as unknown as OpenCodeEvent
+    case "session.next.revert.staged":
+      return { ...base, type: "session.revert.staged" } as unknown as OpenCodeEvent
+    case "session.next.revert.cleared":
+      return { ...base, type: "session.revert.cleared" } as unknown as OpenCodeEvent
+    case "session.next.revert.committed":
+      return { ...base, type: "session.revert.committed" } as unknown as OpenCodeEvent
+    case "session.next.moved":
+      return { ...base, type: "session.moved" } as unknown as OpenCodeEvent
+    default:
+      return input
+  }
+}
+
 export function createServerSession(
   client: OpencodeClient,
   sessionApiOrOptions?: SessionApi | ServerSessionOptions,
@@ -727,7 +852,7 @@ export function createServerSession(
         }
         orphanParts.delete(sessionID)
       }
-      setMeta("limit", sessionID, messages.length)
+      setMeta("limit", sessionID, Math.max(messages.length, initialMessagePageSize))
       setMeta("cursor", sessionID, merged.cursor)
       setMeta("complete", sessionID, merged.complete)
       setMeta("at", sessionID, Date.now())
@@ -754,7 +879,7 @@ export function createServerSession(
     setMeta("loading", sessionID, true)
     let applied = false
     try {
-      const page = await fetchMessages(sessionID, limit, before, () => resetMessageLoad(sessionID, load))
+      const page = await fetchMessages(sessionID, Math.max(1, limit), before, () => resetMessageLoad(sessionID, load))
       const first = page.session.reduce<Message | undefined>(
         (oldest, message) => (!oldest || compareMessages(message, oldest) < 0 ? message : oldest),
         undefined,
@@ -937,13 +1062,19 @@ export function createServerSession(
       .catch(() => {})
   }
 
-  const applyV2 = (event: OpenCodeEvent) => {
+  const applyV2 = (input: OpenCodeEvent) => {
+    const event = normalizeSessionEvent(input)
     if (!("data" in event) || !("sessionID" in event.data) || typeof event.data.sessionID !== "string") return
     const sessionID = event.data.sessionID
     const reduction = v2.reduce(data.session_message[sessionID] ?? [], event)
     if (reduction) {
       projectV2(reduction)
       if (reduction.missing) hydrateV2Message(sessionID, reduction.missing)
+    }
+
+    if (event.type === "session.step.failed" || (event.type === "session.step.ended" && event.data.finish !== "tool-calls")) {
+      markStatus(sessionID)
+      setData("session_status", sessionID, { type: "idle" })
     }
 
     const info = data.info[sessionID]

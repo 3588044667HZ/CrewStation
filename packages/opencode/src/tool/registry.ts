@@ -326,18 +326,22 @@ const layer = Layer.effect(
           ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
         ]
 
-        // fallback_option_direct 始终可见；它的内容在状态创建时从注册表快照生成。
-        const fallback = yield* FallbackOptionDirectTool.create({
-          tools: Tool.hiddenTools(base).map((item) => ({
-            name: item.id,
-            description: item.description,
-            parameters: Object.keys(ToolJsonSchema.fromTool(item).properties ?? {}),
-          })),
-        }).pipe(Effect.provideService(Truncate.Service, truncate), Effect.provideService(Agent.Service, agents))
+        // Register the fallback only when a deferred tool exists.
+        const deferred = Tool.deferredTools(base)
+        const fallback =
+          deferred.length === 0
+            ? undefined
+            : yield* FallbackOptionDirectTool.create({
+                tools: deferred.map((item) => ({
+                  name: item.id,
+                  description: item.description,
+                  parameters: Object.keys(ToolJsonSchema.fromTool(item).properties ?? {}),
+                })),
+              }).pipe(Effect.provideService(Truncate.Service, truncate), Effect.provideService(Agent.Service, agents))
 
         return {
           custom,
-          builtin: [...base, fallback],
+          builtin: [...base, ...(fallback ? [fallback] : [])],
           task: tool.task,
           read: tool.read,
         }

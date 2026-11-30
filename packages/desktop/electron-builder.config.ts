@@ -55,19 +55,15 @@ const channel = (() => {
   if (raw === "dev" || raw === "beta" || raw === "prod") return raw
   return "dev"
 })()
-const v2 = process.env.OPENCODE_DESKTOP_SIDECAR === "v2"
-const v2App = process.env.OPENCODE_DESKTOP_APP_KEY === "v2" || v2
-
 const APP_IDS = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
   prod: "ai.opencode.desktop",
-  v2: "ai.opencode.desktop.v2",
 } as const
 
 const getBase = (appId: string): Configuration => ({
   ...(electronDist ? { electronDist } : {}),
-  artifactName: v2App ? "opencode-desktop-v2-${os}-${arch}.${ext}" : "opencode-desktop-${os}-${arch}.${ext}",
+  artifactName: "opencode-desktop-${os}-${arch}.${ext}",
   directories: {
     output: "dist",
     buildResources: "resources",
@@ -82,7 +78,7 @@ const getBase = (appId: string): Configuration => ({
   },
   files: ["out/**/*", "resources/**/*", "!resources/opencode-cli*"],
   extraResources: [
-    ...(channel === "dev" || v2App
+    ...(channel === "dev"
       ? [
           {
             from: "resources/",
@@ -150,18 +146,6 @@ const getBase = (appId: string): Configuration => ({
 })
 
 function getConfig() {
-  if (v2App) {
-    const appId = APP_IDS.v2
-    return {
-      ...getBase(appId),
-      appId,
-      productName: "OpenCode V2",
-      protocols: { name: "OpenCode V2", schemes: ["opencode"] },
-      deb: { fpm: [metainfoFpm(appId)] },
-      rpm: { packageName: "opencode-v2", fpm: [metainfoFpm(appId)] },
-    }
-  }
-
   const appId = APP_IDS[channel]
   const base = getBase(appId)
 

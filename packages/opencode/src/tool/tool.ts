@@ -52,6 +52,8 @@ export interface ExecuteResult<M extends Metadata = Metadata> {
   attachments?: Omit<SessionV1.FilePart, "id" | "sessionID" | "messageID">[]
 }
 
+export type Exposure = "direct" | "deferred" | "hidden"
+
 export interface Def<
   Parameters extends Schema.Decoder<unknown> = Schema.Decoder<unknown>,
   M extends Metadata = Metadata,
@@ -61,6 +63,8 @@ export interface Def<
   parameters: Parameters
   jsonSchema?: JSONSchema7
   // 可见性标记：只影响模型可见列表与提示词，不影响调用解析与执行。
+  exposure?: Exposure
+  /** @deprecated use exposure */
   hide?: boolean
   execute(args: Schema.Schema.Type<Parameters>, ctx: Context): Effect.Effect<ExecuteResult<M>>
   formatValidationError?(error: unknown): string
@@ -182,16 +186,39 @@ export function init<P extends Schema.Decoder<unknown>, M extends Metadata>(
   })
 }
 
-export function isHidden(tool: { readonly hide?: boolean }): boolean {
-  return tool.hide === true
+type ExposureInput = { readonly exposure?: Exposure; readonly hide?: boolean }
+
+export function exposureOf(tool: ExposureInput): Exposure {
+  if (tool.exposure) return tool.exposure
+  return tool.hide ? "deferred" : "direct"
 }
 
-// 模型可见列表的唯一过滤器；调用解析路径不得使用它。
-export function visibleTools<T extends { readonly hide?: boolean }>(tools: readonly T[]): T[] {
-  return tools.filter((tool) => !isHidden(tool))
+export function isVisible(tool: ExposureInput): boolean {
+  return exposureOf(tool) === "direct"
 }
 
-export function hiddenTools<T extends { readonly hide?: boolean }>(tools: readonly T[]): T[] {
+export function isDeferred(tool: ExposureInput): boolean {
+  return exposureOf(tool) === "deferred"
+}
+
+export function isHidden(tool: ExposureInput): boolean {
+  return exposureOf(tool) === "hidden"
+}
+
+export function nonVisibleTools<T extends ExposureInput>(tools: readonly T[]): T[] {
+  return tools.filter((tool) => !isVisible(tool))
+}
+
+// The only filter for the model-visible list; call resolution must not use it.
+export function visibleTools<T extends ExposureInput>(tools: readonly T[]): T[] {
+  return tools.filter(isVisible)
+}
+
+export function deferredTools<T extends ExposureInput>(tools: readonly T[]): T[] {
+  return tools.filter(isDeferred)
+}
+
+export function hiddenTools<T extends ExposureInput>(tools: readonly T[]): T[] {
   return tools.filter(isHidden)
 }
 

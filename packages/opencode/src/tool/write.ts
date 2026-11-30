@@ -33,7 +33,7 @@ export const WriteTool = Tool.define(
     const format = yield* Format.Service
 
     return {
-      hide: true,
+      exposure: "direct",
       description: DESCRIPTION,
       parameters: Parameters,
       execute: (params: { content: string; filePath: string }, ctx: Tool.Context) =>

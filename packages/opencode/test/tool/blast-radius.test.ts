@@ -47,11 +47,7 @@ const waitReady = Effect.gen(function* () {
   )
 })
 
-const run = (
-  dir: string,
-  args: Tool.InferParameters<typeof BlastRadiusTool>,
-  next: Tool.Context = ctx,
-) =>
+const run = (dir: string, args: Tool.InferParameters<typeof BlastRadiusTool>, next: Tool.Context = ctx) =>
   provideInstance(dir)(
     Effect.gen(function* () {
       const info = yield* BlastRadiusTool
@@ -126,7 +122,7 @@ describe("tool.blast_radius", () => {
 
         expect(result.output).toContain("blast_radius unavailable:")
         expect(result.output).toContain("could not resolve symbol")
-        expect(result.output).toContain("hint: call fallback_option_direct")
+        expect(result.output).toContain("hint: use the direct edit or write tool")
       }),
     20_000,
   )

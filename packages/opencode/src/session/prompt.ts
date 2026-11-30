@@ -14,6 +14,7 @@ import { type Tool as AITool, tool, jsonSchema } from "ai"
 import type { JSONSchema7 } from "@ai-sdk/provider"
 import { SessionCompaction } from "./compaction"
 import { SystemPrompt } from "./system"
+import { ContextBudget } from "./context-budget"
 import { Instruction } from "./instruction"
 import { Plugin } from "../plugin"
 import { Pack } from "@/pack"
@@ -1308,16 +1309,23 @@ const layer = Layer.effect(
               packs.prompts(),
               MessageV2.toModelMessagesEffect(msgs, model),
             ])
-            const system = [
-              ...env,
-              ...instructions,
-              ...(mcpInstructions ? [mcpInstructions] : []),
-              ...(skills ? [skills] : []),
-              ...(team ? [team] : []),
-              ...packPrompts,
-            ]
+            const system = ContextBudget.assemble([
+              { id: "environment", content: env.join("\n"), maxChars: ContextBudget.LIMITS.environment },
+              { id: "instructions", content: instructions.join("\n"), maxChars: ContextBudget.LIMITS.instructions },
+              { id: "mcp", content: mcpInstructions, maxChars: ContextBudget.LIMITS.mcp },
+              { id: "skills", content: skills, maxChars: ContextBudget.skillsBudget(model) },
+              { id: "team", content: team, maxChars: ContextBudget.LIMITS.team },
+              { id: "packs", content: packPrompts.join("\n"), maxChars: ContextBudget.LIMITS.packs },
+            ])
             const format = lastUser.format ?? { type: "text" as const }
-            if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
+            if (format.type === "json_schema")
+              system.push(
+                ContextBudget.truncateSection(
+                  STRUCTURED_OUTPUT_SYSTEM_PROMPT,
+                  ContextBudget.LIMITS.instructions,
+                  "format",
+                ),
+              )
             const result = yield* handle.process({
               user: lastUser,
               agent,
@@ -1364,14 +1372,17 @@ const layer = Layer.effect(
                 yield* sessions.updateMessage(handle.message)
                 return "break" as const
               }
-              const lastUserParts = msgs.findLast((msg) => msg.info.role === "user" && msg.info.id === lastUser.id)?.parts
+              const lastUserParts = msgs.findLast(
+                (msg) => msg.info.role === "user" && msg.info.id === lastUser.id,
+              )?.parts
               if (!handle.hasVisibleContent() && !userRequestedNoReply(lastUserParts)) {
                 handle.message.error = new NamedError.Unknown({
-                  message: "The model returned an empty response. Retry the request or send \"continue\".",
+                  message: 'The model returned an empty response. Retry the request or send "continue".',
                 }).toObject()
                 yield* sessions.updateMessage(handle.message)
                 yield* events.publish(Session.Event.Error, { sessionID, error: handle.message.error })
-              }            }
+              }
+            }
 
             if (result === "stop") return "break" as const
             if (result === "compact") {

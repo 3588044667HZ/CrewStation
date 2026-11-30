@@ -275,6 +275,9 @@ export function createPromptSubmit(input: PromptSubmitInput) {
     return sdk()
       .api.session.interrupt({ sessionID })
       .catch(() => {})
+      .then(() => {
+        serverSync().session.set("session_status", sessionID, { type: "idle" })
+      })
   }
 
   const restoreCommentItems = (

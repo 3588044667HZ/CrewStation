@@ -1,0 +1,43 @@
+// 上下文 section 的字符预算：按来源独立截断，避免单个来源挤占整个 system prompt。
+export const LIMITS = {
+  environment: 16 * 1024,
+  instructions: 32 * 1024,
+  mcp: 32 * 1024,
+  packs: 16 * 1024,
+  team: 8 * 1024,
+  skills: 40_000,
+} as const
+
+export type Section = {
+  readonly id: string
+  readonly content: string | undefined
+  readonly maxChars: number
+}
+
+// skills catalog 使用窗口 2%、最多 10k tokens；按 4 字符/token 估算字符预算。
+export function skillsBudget(model: { readonly limit: { readonly context: number } }): number {
+  const context = model.limit.context
+  if (!Number.isFinite(context) || context <= 0) return LIMITS.skills
+  return Math.max(1, Math.min(10_000, Math.floor(context * 0.02))) * 4
+}
+
+export function truncateSection(content: string, maxChars: number, id: string): string {
+  if (maxChars <= 0 || content.length <= maxChars) return content
+
+  const omitted = content.length - maxChars
+  const marker = `\n\n[... ${id} context truncated: ${omitted} chars omitted ...]\n\n`
+  const room = maxChars - marker.length
+  if (room <= 0) return content.slice(0, maxChars)
+
+  const head = Math.ceil(room * 0.75)
+  const tail = room - head
+  return content.slice(0, head) + marker + (tail > 0 ? content.slice(content.length - tail) : "")
+}
+
+export function assemble(sections: readonly Section[]): string[] {
+  return sections.flatMap((section) =>
+    section.content ? [truncateSection(section.content, section.maxChars, section.id)] : [],
+  )
+}
+
+export * as ContextBudget from "./context-budget"

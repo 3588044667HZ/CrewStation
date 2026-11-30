@@ -390,7 +390,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolIDs(tools, catalog.hidden) }
+  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolIDs(tools, catalog.nonVisible) }
 
   for (const [key, entry] of Object.entries(yield* mcp.tools())) {
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
@@ -494,20 +494,19 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     tools[key] = item
   }
 
-  return { tools, activeTools: activeToolIDs(tools, catalog.hidden) }
+  return { tools, activeTools: activeToolIDs(tools, catalog.nonVisible) }
 })
 
 // 展示与执行共用同一注册表，但可见性不同：execution 含隐藏工具用于调用解析，
 // active 标记只把可见工具暴露给模型（隐藏工具仍可按名字解析并执行）。
-export function toolCatalog<T extends { readonly id: string; readonly hide?: boolean }>(input: {
-  visible: readonly T[]
-  all: readonly T[]
-}) {
-  const hidden = Tool.hiddenTools(input.all)
+export function toolCatalog<
+  T extends { readonly id: string; readonly exposure?: Tool.Exposure; readonly hide?: boolean },
+>(input: { visible: readonly T[]; all: readonly T[] }) {
+  const nonVisible = Tool.nonVisibleTools(input.all)
   return {
-    execution: [...input.visible, ...hidden],
+    execution: [...input.visible, ...nonVisible],
     active: input.visible.map((item) => item.id),
-    hidden,
+    nonVisible,
   }
 }
 

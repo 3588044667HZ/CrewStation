@@ -55,11 +55,7 @@ const waitReady = Effect.gen(function* () {
   )
 })
 
-const run = (
-  dir: string,
-  args: Tool.InferParameters<typeof ReadViewTool>,
-  next: Tool.Context = ctx,
-) =>
+const run = (dir: string, args: Tool.InferParameters<typeof ReadViewTool>, next: Tool.Context = ctx) =>
   provideInstance(dir)(
     Effect.gen(function* () {
       const info = yield* ReadViewTool
@@ -204,7 +200,7 @@ hint: pass known_version=a3f9c2 to reconcile next read`)
 
         expect(result.output).toContain("read_view unavailable:")
         expect(result.output).toContain("could not find this file")
-        expect(result.output).toContain("hint: call fallback_option_direct")
+        expect(result.output).toContain("hint: use the direct edit or write tool")
       }),
     20_000,
   )

@@ -48,3 +48,9 @@
 - 独立工程：`F:\opencode-android`；目标是本地打包 OpenCode Web UI、多 LAN server profile、版本不匹配时加载服务器自带 UI。
 - 当前只到 debug APK/README 原型阶段；未真机验证、未提交。审计仍存在远程 UI 认证白屏、`/index.html` 路由丢参、reload 后 shell 配置丢失等高危问题。
 - 架构结论：server、LAN、desktop 继续留在 monorepo；desktop 作为薄壳复用 server；Android 独立；暂不拆成三个源码仓库。
+## 备忘（暂缓）
+
+- 自动批准权限目前由 UI renderer 受理：`packages/app/src/context/permission.tsx` 监听 `permission.asked` 后回复；server 端 `packages/opencode/src/permission/index.ts` 的 `Permission.ask` 只挂起 `Deferred` 等待回复。RDP 断开或 renderer 挂起时自动批准不会执行，server 会无限等待。
+- 2026-12-01 的 VR 会话已复现：宿主机未关机，renderer 日志 23:11–07:13 空白，权限 ask 直到 UI 恢复后才自动回复，任务停滞约 8 小时。
+- `settings.permissions.autoApprove` 目前只有读写、没有消费方；实际生效的是 renderer 的 `permission.autoAccept`。
+- 暂不修；生产化前应把自动批准迁移到 server 端持久化策略，或使用 `opencode.json` 的 `permission` allow 规则作为兜底。

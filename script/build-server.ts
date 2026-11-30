@@ -45,7 +45,7 @@ const dirty = await $`git status --porcelain`
   .text()
   .then((value) => value.trim().length > 0)
   .catch(() => false)
-const buildId = `${stamp}-${sha}${dirty ? "-dirty" : ""}`
+const buildId = process.env.OPENCODE_BUILD_ID?.trim() || `${stamp}-${sha}${dirty ? "-dirty" : ""}`
 process.env.OPENCODE_BUILD_ID = buildId
 process.env.OPENCODE_BUILD_OUT = "dist-server"
 

@@ -66,7 +66,7 @@ final class EditTransactionService {
 
   /** spec 原文 hint（-32011 专属）。 */
   private static final String HINT_ANCHOR_NOT_UNIQUE =
-      "提供更多上下文使锚点唯一，或调用 fallback_option_direct 获取直接操作工具";
+      "提供更多上下文使锚点唯一，或直接使用 edit/write 工具 获取直接操作工具";
 
   private static final String HINT_ANCHOR_NOT_FOUND =
       "锚点未找到：确认内容未被修改，或重新调用 read_view 获取最新版本后重试";
