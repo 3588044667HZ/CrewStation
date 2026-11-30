@@ -1,6 +1,6 @@
 # V2 Agent Teams 移植计划
 
-> Status: Phase 1 implemented (core read services + current API + tests).
+> Status: Phases 1-2 implemented (read services, APIs, parent tree, and V2 Agent Teams UI).
 > 目标分支：`context-reconciliation`
 > 结论：这是 runtime + API + UI 的整体移植，不是补几个 404 接口。
 

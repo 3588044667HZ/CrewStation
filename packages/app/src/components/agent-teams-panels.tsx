@@ -2,16 +2,43 @@ import { Component, For, Show, createEffect, createResource, onCleanup } from "s
 import { createStore, reconcile } from "solid-js/store"
 import { useSDK } from "@/context/sdk"
 import { useLanguage } from "@/context/language"
+import { usePlatform } from "@/context/platform"
 import { createSessionEventRefresh } from "@/components/session-event-refresh"
 import { createPanelPoll } from "@/components/panel-poll"
+import {
+  activeStatusMap,
+  currentAgentTeamsPath,
+  fetchCurrentList,
+  isBlackboardEntry,
+  isPeerInboxMessage,
+  teamChildrenFromSessions,
+  type BlackboardEntry,
+  type PeerInboxMessage,
+  type SessionStatusLike,
+  type TeamChild,
+} from "@/utils/agent-teams"
 import { formatElapsedTime } from "@/utils/time"
 
 export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
   const sdk = useSDK()
+  const platform = usePlatform()
   const language = useLanguage()
   const [entries, { refetch }] = createResource(
     () => props.sessionID,
-    (sessionID) => sdk().client.session.blackboard({ sessionID }).then((result) => result.data ?? []),
+    async (sessionID): Promise<BlackboardEntry[]> => {
+      const current = sdk()
+      if ((await current.protocol) === "v1") {
+        const result = await current.client.session.blackboard({ sessionID })
+        return result.data ?? []
+      }
+      return fetchCurrentList<BlackboardEntry>({
+        url: current.url,
+        path: currentAgentTeamsPath(sessionID, "blackboard"),
+        server: current.server.http,
+        fetch: platform.fetch ?? globalThis.fetch,
+        isItem: isBlackboardEntry,
+      })
+    },
   )
   // Polling returns freshly parsed objects every tick. Reconcile keyed rows so
   // unchanged entries keep their DOM (and inner scroll position) instead of the
@@ -45,7 +72,9 @@ export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
               </div>
               <pre class="text-12-regular whitespace-pre-wrap break-words max-h-64 overflow-y-auto">{entry.value}</pre>
               <Show when={entry.authorAgent ?? entry.authorSessionID}>
-                <span class="text-11-regular text-text-weaker truncate">{entry.authorAgent ?? entry.authorSessionID}</span>
+                <span class="text-11-regular text-text-weaker truncate">
+                  {entry.authorAgent ?? entry.authorSessionID}
+                </span>
               </Show>
             </div>
           )}
@@ -57,10 +86,24 @@ export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
 
 export const PeerInboxPanel: Component<{ sessionID: string }> = (props) => {
   const sdk = useSDK()
+  const platform = usePlatform()
   const language = useLanguage()
   const [messages, { refetch }] = createResource(
     () => props.sessionID,
-    (sessionID) => sdk().client.session.inbox({ sessionID }).then((result) => result.data ?? []),
+    async (sessionID): Promise<PeerInboxMessage[]> => {
+      const current = sdk()
+      if ((await current.protocol) === "v1") {
+        const result = await current.client.session.inbox({ sessionID })
+        return result.data ?? []
+      }
+      return fetchCurrentList<PeerInboxMessage>({
+        url: current.url,
+        path: currentAgentTeamsPath(sessionID, "inbox"),
+        server: current.server.http,
+        fetch: platform.fetch ?? globalThis.fetch,
+        isItem: isPeerInboxMessage,
+      })
+    },
   )
   // Same reconcile-by-key contract as the blackboard: peer messages are keyed
   // by message id so polling does not rebuild the whole list.
@@ -130,8 +173,7 @@ function activityFromParts(
   for (let index = parts.length - 1; index >= 0; index--) {
     const part = parts[index]
     if (part.type === "tool") {
-      if (part.state?.status === "running" || part.state?.status === "pending")
-        return { kind: "tool", tool: part.tool }
+      if (part.state?.status === "running" || part.state?.status === "pending") return { kind: "tool", tool: part.tool }
       return { kind: "working" }
     }
     if (part.type === "reasoning") return { kind: "thinking" }
@@ -141,7 +183,10 @@ function activityFromParts(
 }
 
 function activityFromMessages(
-  messages: readonly { info: { role: string }; parts: readonly { type: string; tool?: string; state?: { status?: string } }[] }[],
+  messages: readonly {
+    info: { role: string }
+    parts: readonly { type: string; tool?: string; state?: { status?: string } }[]
+  }[],
 ): MemberActivity | undefined {
   // The newest assistant message may exist before any part is persisted, so
   // fall back through recent assistant messages.
@@ -225,20 +270,36 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
   const language = useLanguage()
   const [children, { refetch }] = createResource(
     () => props.sessionID,
-    (sessionID) => sdk().client.session.children({ sessionID }).then((result) => result.data ?? []),
+    async (sessionID): Promise<TeamChild[]> => {
+      const current = sdk()
+      if ((await current.protocol) === "v1") {
+        const result = await current.client.session.children({ sessionID })
+        return teamChildrenFromSessions(result.data ?? [])
+      }
+      const result = await current.api.session.list({ parentID: sessionID, limit: 200, order: "desc" })
+      return teamChildrenFromSessions(result.data)
+    },
   )
   // Directory-wide status map is the fallback for members the panel has not
   // seen any team events for (plain task subagents, remounted panels).
-  const [statuses, { refetch: refetchStatuses }] = createResource(() =>
-    sdk()
-      .client.session.status()
-      .then((result) => result.data ?? {}),
+  const [statuses, { refetch: refetchStatuses }] = createResource(
+    async (): Promise<Record<string, SessionStatusLike>> => {
+      const current = sdk()
+      if ((await current.protocol) === "v1") {
+        const result = await current.client.session.status()
+        return result.data ?? {}
+      }
+      return activeStatusMap(await current.api.session.active())
+    },
   )
   const [dispatched, { refetch: refetchDispatched }] = createResource(
     () => props.sessionID,
     async (sessionID) => {
       const found = new Map<string, DispatchMember>()
-      const client = sdk().client
+      const current = sdk()
+      // Dispatch is not ported to V2 yet, so skip the legacy message scan.
+      if ((await current.protocol) !== "v1") return found
+      const client = current.client
       let before: string | undefined
       for (let page = 0; page < DISPATCH_SCAN_PAGES; page++) {
         const result = await client.session.messages({
@@ -262,6 +323,8 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
   // are polled for their latest message part to show what they are doing now.
   const refreshActivity = async () => {
     if (activityPending) return
+    // Dispatch activity is V1-only for now; V2 has no dispatch metadata yet.
+    if ((await sdk().protocol) !== "v1") return
     activityPending = true
     try {
       const running = (children() ?? []).filter((child) => {
@@ -382,9 +445,7 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
         ? language.t("agentTeams.activity.tool", { tool: activity.tool })
         : language.t("agentTeams.activity.working")
     if (activity.kind === "working") return language.t("agentTeams.activity.working")
-    return language.t(
-      activity.kind === "thinking" ? "agentTeams.activity.thinking" : "agentTeams.activity.responding",
-    )
+    return language.t(activity.kind === "thinking" ? "agentTeams.activity.thinking" : "agentTeams.activity.responding")
   }
 
   const formatTokens = (tokens: number) =>
@@ -393,9 +454,7 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
   const memberMeta = (member: TeamMemberRow) => {
     const parts = [
       member.variant,
-      member.tokens === undefined
-        ? undefined
-        : `${language.t("context.usage.tokens")} ${formatTokens(member.tokens)}`,
+      member.tokens === undefined ? undefined : `${language.t("context.usage.tokens")} ${formatTokens(member.tokens)}`,
       member.elapsedMs === undefined ? undefined : formatElapsedTime(member.elapsedMs),
     ].filter((part): part is string => Boolean(part))
     return parts.length ? parts.join(" · ") : undefined

@@ -60,6 +60,36 @@ describe("SessionV2.create", () => {
     }),
   )
 
+  it.effect("creates a child in the parent tree and filters roots or children", () =>
+    Effect.gen(function* () {
+      const session = yield* SessionV2.Service
+      const parent = yield* session.create({ location })
+      const child = yield* session.create({
+        parentID: parent.id,
+        location: Location.Ref.make({ directory: AbsolutePath.make("/other") }),
+      })
+
+      expect(child.parentID).toBe(parent.id)
+      expect(child.location).toEqual(parent.location)
+      expect(yield* session.list({ parentID: parent.id })).toEqual([child])
+      expect(yield* session.list({ parentID: null })).toEqual([parent])
+    }),
+  )
+
+  it.effect("rejects a child of an unknown parent", () =>
+    Effect.gen(function* () {
+      const session = yield* SessionV2.Service
+      const missing = SessionV2.ID.make("ses_missing_parent")
+
+      expect(
+        yield* session.create({ parentID: missing, location }).pipe(
+          Effect.flip,
+          Effect.map((error) => [error._tag, error.sessionID]),
+        ),
+      ).toEqual(["Session.NotFoundError", missing])
+    }),
+  )
+
   it.effect("returns the original session when the ID is retried", () =>
     Effect.gen(function* () {
       const session = yield* SessionV2.Service

@@ -444,6 +444,7 @@ function createDirSdkContext(directory: string, serverSDK: ServerSDKBase) {
   onCleanup(unsub)
 
   return {
+    server: serverSDK.server,
     scope: serverSDK.scope,
     protocol: serverSDK.protocol,
     directory,

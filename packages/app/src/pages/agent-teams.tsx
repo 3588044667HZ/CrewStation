@@ -47,12 +47,9 @@ export function AgentTeamsPage() {
   const serverSDK = useServerSDK()
   const [session] = createResource(
     () => params.id,
-    (sessionID) =>
-      serverSDK()
-        .client.session.get({ sessionID })
-        .then((result) => result.data),
+    (sessionID) => serverSDK().api.session.get({ sessionID }),
   )
-  const directory = createMemo(() => session()?.directory)
+  const directory = createMemo(() => session()?.location.directory)
 
   return (
     <div class="relative size-full overflow-hidden flex flex-col p-2">

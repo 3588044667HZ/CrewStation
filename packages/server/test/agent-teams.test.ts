@@ -100,6 +100,39 @@ test("serves blackboard and inbox for a session tree", async () => {
         data: [{ id: "msg_http", rootSessionID: root, toSessionID: child, body: "hello", status: "queued" }],
       })
 
+      const children = await handle(new Request(`http://localhost/api/session?parentID=${root}`))
+      expect(children.status).toBe(200)
+      expect(await children.json()).toMatchObject({ data: [{ id: child, parentID: root }] })
+
+      const roots = await handle(new Request("http://localhost/api/session?parentID=null"))
+      expect(roots.status).toBe(200)
+      expect(await roots.json()).toMatchObject({ data: [{ id: root }] })
+
+      const created = await handle(
+        new Request("http://localhost/api/session", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "ses_http_created", parentID: child }),
+        }),
+      )
+      expect(created.status).toBe(200)
+      expect(await created.json()).toMatchObject({
+        data: { id: "ses_http_created", parentID: child, location: { directory: dir } },
+      })
+
+      const grandchildren = await handle(new Request(`http://localhost/api/session?parentID=${child}`))
+      expect(grandchildren.status).toBe(200)
+      expect(await grandchildren.json()).toMatchObject({ data: [{ id: "ses_http_created", parentID: child }] })
+
+      const missingParent = await handle(
+        new Request("http://localhost/api/session", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "ses_http_orphan", parentID: "ses_http_missing_parent" }),
+        }),
+      )
+      expect(missingParent.status).toBe(404)
+
       const missing = await handle(new Request("http://localhost/api/session/ses_http_missing/blackboard"))
       expect(missing.status).toBe(404)
     } finally {
@@ -110,6 +143,6 @@ test("serves blackboard and inbox for a session tree", async () => {
     else process.env.OPENCODE_DB = previousDB
     if (previousPassword === undefined) delete process.env.OPENCODE_SERVER_PASSWORD
     else process.env.OPENCODE_SERVER_PASSWORD = previousPassword
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
   }
 })

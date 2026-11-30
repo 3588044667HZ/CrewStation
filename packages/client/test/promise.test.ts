@@ -58,6 +58,26 @@ test("sessions.get returns the wire projection", async () => {
   expect(result.time.created).toBe(1_717_171_717_000)
 })
 
+test("session list encodes parent filters", async () => {
+  const requests: string[] = []
+  const client = OpenCode.make({
+    baseUrl: "http://localhost:3000",
+    fetch: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+      requests.push(url)
+      return Response.json({ data: [], cursor: {} })
+    },
+  })
+
+  await client.sessions.list({ parentID: "null" })
+  await client.sessions.list({ parentID: "ses_parent" })
+
+  expect(requests).toEqual([
+    "http://localhost:3000/api/session?parentID=null",
+    "http://localhost:3000/api/session?parentID=ses_parent",
+  ])
+})
+
 test("agent teams endpoints use the current session API", async () => {
   const requests: string[] = []
   const client = OpenCode.make({
