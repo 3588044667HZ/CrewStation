@@ -10,6 +10,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { produce } from "immer"
 import { Catalog } from "../../catalog"
 import { Credential } from "../../credential"
+import { LegacyCredential } from "../../credential/legacy"
 import { Integration } from "../../integration"
 import { ModelV2 } from "../../model"
 import { ProviderV2 } from "../../provider"
@@ -205,10 +206,12 @@ export const locationLayer = Layer.effect(
         const connection = yield* integrations.connection.active(
           provider?.integrationID ?? Integration.ID.make(selected.providerID),
         )
+        const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
+        const legacyKey = credential === undefined ? yield* LegacyCredential.key(selected.providerID) : undefined
         return yield* resolve(
           session,
           selected,
-          connection ? yield* integrations.connection.resolve(connection) : undefined,
+          credential ?? (legacyKey === undefined ? undefined : { type: "key" as const, key: legacyKey }),
         )
       }),
     })
