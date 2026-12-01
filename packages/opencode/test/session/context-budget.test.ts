@@ -32,4 +32,37 @@ describe("session.context-budget", () => {
     expect(ContextBudget.skillsBudget({ limit: { context: 1_000_000 } })).toBe(40_000)
     expect(ContextBudget.skillsBudget({ limit: { context: 0 } })).toBe(40_000)
   })
+
+  test("orders stable sections before dynamic sections", () => {
+    const output = ContextBudget.assembleSections([
+      { id: "environment", content: "env", stability: "turn", priority: 10, maxChars: 100 },
+      { id: "instructions", content: "instructions", stability: "session", priority: 10, maxChars: 100 },
+      { id: "system", content: "system", stability: "static", priority: 10, maxChars: 100 },
+    ])
+
+    expect(output).toEqual(["system", "instructions", "env"])
+  })
+
+  test("allocates the total budget by priority while preserving section order", () => {
+    const output = ContextBudget.assembleSections(
+      [
+        { id: "low", content: "l".repeat(200), stability: "turn", priority: 1, maxChars: 200 },
+        { id: "high", content: "h".repeat(100), stability: "session", priority: 100, maxChars: 200 },
+      ],
+      150,
+    )
+
+    expect(output[0]).toBe("h".repeat(100))
+    expect(output[1]?.length).toBe(50)
+  })
+
+  test("returns an empty section when its allocation is zero", () => {
+    expect(ContextBudget.truncateSection("content", 0, "instructions")).toBe("")
+  })
+
+  test("caps the total system context by model context", () => {
+    expect(ContextBudget.totalBudget({ limit: { context: 32_000 } })).toBe(19_200)
+    expect(ContextBudget.totalBudget({ limit: { context: 1_000_000 } })).toBe(160_000)
+    expect(ContextBudget.totalBudget({ limit: { context: 0 } })).toBe(160_000)
+  })
 })

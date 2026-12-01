@@ -1309,23 +1309,65 @@ const layer = Layer.effect(
               packs.prompts(),
               MessageV2.toModelMessagesEffect(msgs, model),
             ])
-            const system = ContextBudget.assemble([
-              { id: "environment", content: env.join("\n"), maxChars: ContextBudget.LIMITS.environment },
-              { id: "instructions", content: instructions.join("\n"), maxChars: ContextBudget.LIMITS.instructions },
-              { id: "mcp", content: mcpInstructions, maxChars: ContextBudget.LIMITS.mcp },
-              { id: "skills", content: skills, maxChars: ContextBudget.skillsBudget(model) },
-              { id: "team", content: team, maxChars: ContextBudget.LIMITS.team },
-              { id: "packs", content: packPrompts.join("\n"), maxChars: ContextBudget.LIMITS.packs },
-            ])
             const format = lastUser.format ?? { type: "text" as const }
-            if (format.type === "json_schema")
-              system.push(
-                ContextBudget.truncateSection(
-                  STRUCTURED_OUTPUT_SYSTEM_PROMPT,
-                  ContextBudget.LIMITS.instructions,
-                  "format",
-                ),
-              )
+            const system = ContextBudget.assembleSections(
+              [
+                {
+                  id: "instructions",
+                  content: instructions.join("\n"),
+                  stability: "session",
+                  priority: 100,
+                  maxChars: ContextBudget.LIMITS.instructions,
+                },
+                {
+                  id: "skills",
+                  content: skills,
+                  stability: "session",
+                  priority: 90,
+                  maxChars: ContextBudget.skillsBudget(model),
+                },
+                {
+                  id: "mcp",
+                  content: mcpInstructions,
+                  stability: "session",
+                  priority: 80,
+                  maxChars: ContextBudget.LIMITS.mcp,
+                },
+                {
+                  id: "team",
+                  content: team,
+                  stability: "session",
+                  priority: 70,
+                  maxChars: ContextBudget.LIMITS.team,
+                },
+                {
+                  id: "packs",
+                  content: packPrompts.join("\n"),
+                  stability: "session",
+                  priority: 60,
+                  maxChars: ContextBudget.LIMITS.packs,
+                },
+                {
+                  id: "environment",
+                  content: env.join("\n"),
+                  stability: "turn",
+                  priority: 95,
+                  maxChars: ContextBudget.LIMITS.environment,
+                },
+                ...(format.type === "json_schema"
+                  ? [
+                      {
+                        id: "format",
+                        content: STRUCTURED_OUTPUT_SYSTEM_PROMPT,
+                        stability: "turn" as const,
+                        priority: 110,
+                        maxChars: ContextBudget.LIMITS.instructions,
+                      },
+                    ]
+                  : []),
+              ],
+              ContextBudget.totalBudget(model),
+            )
             const result = yield* handle.process({
               user: lastUser,
               agent,

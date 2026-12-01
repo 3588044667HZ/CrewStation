@@ -1,5 +1,7 @@
 // 上下文 section 的字符预算：按来源独立截断，避免单个来源挤占整个 system prompt。
 export const LIMITS = {
+  base: 48 * 1024,
+  user: 32 * 1024,
   environment: 16 * 1024,
   instructions: 32 * 1024,
   mcp: 32 * 1024,
@@ -7,6 +9,30 @@ export const LIMITS = {
   team: 8 * 1024,
   skills: 40_000,
 } as const
+
+export type Stability = "static" | "session" | "turn"
+
+export type PromptSection = {
+  readonly id: string
+  readonly content: string | undefined
+  readonly stability: Stability
+  readonly priority: number
+  readonly maxChars: number
+}
+
+const CHARACTERS_PER_TOKEN = 4
+const SYSTEM_CONTEXT_RATIO = 0.15
+const MIN_SYSTEM_CONTEXT_CHARS = 12_000
+const MAX_SYSTEM_CONTEXT_CHARS = 160_000
+
+export function totalBudget(model: { readonly limit: { readonly context: number } }): number {
+  const context = model.limit.context
+  if (!Number.isFinite(context) || context <= 0) return MAX_SYSTEM_CONTEXT_CHARS
+  return Math.max(
+    MIN_SYSTEM_CONTEXT_CHARS,
+    Math.min(MAX_SYSTEM_CONTEXT_CHARS, Math.floor(context * CHARACTERS_PER_TOKEN * SYSTEM_CONTEXT_RATIO)),
+  )
+}
 
 export type Section = {
   readonly id: string
@@ -22,7 +48,8 @@ export function skillsBudget(model: { readonly limit: { readonly context: number
 }
 
 export function truncateSection(content: string, maxChars: number, id: string): string {
-  if (maxChars <= 0 || content.length <= maxChars) return content
+  if (maxChars <= 0) return ""
+  if (content.length <= maxChars) return content
 
   const omitted = content.length - maxChars
   const marker = `\n\n[... ${id} context truncated: ${omitted} chars omitted ...]\n\n`
@@ -38,6 +65,32 @@ export function assemble(sections: readonly Section[]): string[] {
   return sections.flatMap((section) =>
     section.content ? [truncateSection(section.content, section.maxChars, section.id)] : [],
   )
+}
+
+const STABILITY_ORDER: Record<Stability, number> = {
+  static: 0,
+  session: 1,
+  turn: 2,
+}
+
+export function assembleSections(
+  sections: readonly PromptSection[],
+  totalChars = Number.POSITIVE_INFINITY,
+): string[] {
+  const present = sections.filter((section): section is PromptSection & { content: string } => !!section.content)
+  if (present.length === 0) return []
+
+  const allocation = new Map<string, number>()
+  let remaining = Math.max(0, totalChars)
+  for (const section of present.toSorted((a, b) => b.priority - a.priority)) {
+    const max = Math.min(section.maxChars, remaining)
+    allocation.set(section.id, Math.max(0, max))
+    remaining = Math.max(0, remaining - Math.min(section.content.length, max))
+  }
+
+  return present
+    .toSorted((a, b) => STABILITY_ORDER[a.stability] - STABILITY_ORDER[b.stability])
+    .map((section) => truncateSection(section.content, allocation.get(section.id) ?? 0, section.id))
 }
 
 export * as ContextBudget from "./context-budget"

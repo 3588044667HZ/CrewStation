@@ -9,6 +9,7 @@ import type { MessageV2 } from "../message-v2"
 import type { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { SystemPrompt } from "../system"
+import { ContextBudget } from "../context-budget"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { Effect, Record } from "effect"
 import { jsonSchema, tool as aiTool, type ModelMessage, type Tool } from "ai"
@@ -57,15 +58,38 @@ const mergeOptions = (target: Record<string, any>, source: Record<string, any> |
 
 export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: PrepareInput) {
   const isOpenaiOauth = input.provider.id === "openai" && input.auth?.type === "oauth"
-  const system = [
+  const basePrompt = input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)
+  const assembled = ContextBudget.assembleSections(
     [
-      ...(input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)),
-      ...input.system,
-      ...(input.user.system ? [input.user.system] : []),
-    ]
-      .filter((x) => x)
-      .join("\n"),
-  ]
+      {
+        id: "base",
+        content: basePrompt.filter(Boolean).join("\n"),
+        stability: "static",
+        priority: 200,
+        maxChars: ContextBudget.LIMITS.base,
+      },
+      {
+        id: "context",
+        content: input.system.join("\n"),
+        stability: "session",
+        priority: 100,
+        maxChars: ContextBudget.totalBudget(input.model),
+      },
+      ...(input.user.system
+        ? [
+            {
+              id: "user",
+              content: input.user.system,
+              stability: "turn" as const,
+              priority: 190,
+              maxChars: ContextBudget.LIMITS.user,
+            },
+          ]
+        : []),
+    ],
+    ContextBudget.totalBudget(input.model),
+  )
+  const system = [assembled.join("\n")]
 
   const header = system[0]
   yield* input.plugin.trigger(
