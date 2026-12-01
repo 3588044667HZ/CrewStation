@@ -144,3 +144,7 @@
 | 2026-12-01 19:27 | 261201-1923-5d99ad3-dirty | 5d99ad3 | feat(prompt): stable section ordering, total context budget, base/user prompt budgeting; V1 desktop installer | 261201-1923-5d99ad3-dirty | 261201-1923-5d99ad3-dirty |
 | 2026-12-01 19:37 | 261201-1937-bc613b9-dirty | bc613b9 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-1937-bc613b9-dirty | - |
 | 2026-12-01 19:41 | 261201-1937-bc613b9-dirty | bc613b9 | feat(tool): deferred tool activation via fallback, stable prompt section assembly, total context budget; V1 desktop installer | 261201-1937-bc613b9-dirty | 261201-1937-bc613b9-dirty |
+| 2026-12-01 20:28 | 261201-2028-d08fa59-dirty | d08fa59 | chore(build): record prompt and tool architecture build | 261201-2028-d08fa59-dirty | 261201-2028-d08fa59-dirty |
+| 2026-12-01 22:08 | 261201-2208-24990e4-dirty | 24990e4 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-2208-24990e4-dirty | - |
+| 2026-12-01 22:13 | 261201-2213-24990e4-dirty | 24990e4 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-2213-24990e4-dirty | - |
+| 2026-12-01 22:17 | 261201-2213-24990e4-dirty | 24990e4 | fix(app): load Home sessions from V1 /experimental/session instead of removed V2 /api/session; restore project session discovery | 261201-2213-24990e4-dirty | 261201-2213-24990e4-dirty |
