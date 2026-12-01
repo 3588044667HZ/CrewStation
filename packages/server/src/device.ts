@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 import os from "node:os"
 
 export type DeviceInfo = {
@@ -14,3 +16,9 @@ export function device(): DeviceInfo {
     hostname,
   }
 }
+
+export const Device = Schema.Struct({
+  name: Schema.String,
+  platform: Schema.String,
+  hostname: Schema.String,
+})

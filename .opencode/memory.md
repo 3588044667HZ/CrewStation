@@ -50,7 +50,18 @@
 - 架构结论：server、LAN、desktop 继续留在 monorepo；desktop 作为薄壳复用 server；Android 独立；暂不拆成三个源码仓库。
 ## 备忘（暂缓）
 
-- 自动批准权限目前由 UI renderer 受理：`packages/app/src/context/permission.tsx` 监听 `permission.asked` 后回复；server 端 `packages/opencode/src/permission/index.ts` 的 `Permission.ask` 只挂起 `Deferred` 等待回复。RDP 断开或 renderer 挂起时自动批准不会执行，server 会无限等待。
+- 此前自动批准权限由 UI renderer 受理：`packages/app/src/context/permission.tsx` 监听 `permission.asked` 后回复；server 端 `packages/opencode/src/permission/index.ts` 的 `Permission.ask` 只挂起 `Deferred` 等待回复。RDP 断开或 renderer 挂起时自动批准不会执行，server 会无限等待。
 - 2026-12-01 的 VR 会话已复现：宿主机未关机，renderer 日志 23:11–07:13 空白，权限 ask 直到 UI 恢复后才自动回复，任务停滞约 8 小时。
 - `settings.permissions.autoApprove` 目前只有读写、没有消费方；实际生效的是 renderer 的 `permission.autoAccept`。
-- 暂不修；生产化前应把自动批准迁移到 server 端持久化策略，或使用 `opencode.json` 的 `permission` allow 规则作为兜底。
+- 已加 `auto_approve` 全局配置：server 端 `Permission.ask` 对 `ask` 直接放行，显式 `deny` 仍优先；UI 全局自动接受会同步该配置并持久化。目录/单会话自动接受仍是 UI 侧机制。
+
+- V1 本地打包必须包含 models.dev 快照；`packages/opencode/script/generate.ts` 在未配置 catalog 源时会回退到 `packages/opencode/test/tool/fixtures/models-api.json`。缺失快照会导致内置 provider 目录为空，只剩 `opencode.json` 中的自定义 provider。
+- Provider 原则：catalog 只作参考；连接/设置 provider 时把 catalog 模型复制成完整配置副本；完整配置 provider 的模型以配置为准，不再把 catalog 模型当作官方模型。V1 本地打包需包含 models.dev 快照。
+
+## V2 ?????2026-12-01?
+
+- ??? `packages/cli`?`packages/client`?`packages/protocol`?`packages/sdk-next`?V1 server ???? `/api`?app/session-ui ?? `@opencode-ai/client` ???????core ?? V2 session/runner/tools?
+- `packages/tui` ? `@opencode-ai/plugin/v2` ??? legacy SDK ? `v2` ??????????? V1????? SDK ?????????
+- ?? V1 desktop ???`261201-1647-e1f1cf5-dirty`??? `/global/health`?`/provider` ???`deepseek`/`deepseek-2` ???`/api/health` ?? SPA HTML??? V2 API?
+
+- ???????????? provider ???????? 6 ???????????? provider ??????????????????????`261201-1647-e1f1cf5-dirty` ?? deepseek/deepseek-2 ????

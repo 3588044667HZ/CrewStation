@@ -13,11 +13,34 @@ import type {
   Todo,
   VcsInfo,
 } from "@opencode-ai/sdk/v2/client"
-import type { FileDiffInfo } from "@opencode-ai/client/promise"
+import type { FileDiffInfo } from "@/utils/file-diff"
 import { NormalizedProviderListResponse } from "@opencode-ai/session-ui/context"
-import type { CommandInfo, McpResource, McpServer, SessionMessageInfo } from "@opencode-ai/client/promise"
+import type { SessionMessageInfo } from "@/utils/session-message-types"
 import type { Accessor } from "solid-js"
 import type { SetStoreFunction, Store } from "solid-js/store"
+
+export type CommandInfo = {
+  name: string
+  template: string
+  description?: string
+  agent?: string
+  model?: { id: string; providerID: string; variant?: string }
+  subtask?: boolean
+}
+
+export type McpResource = {
+  server: string
+  name: string
+  uri: string
+  description?: string
+  mimeType?: string
+}
+
+export type McpStatus =
+  | { status: "connected" | "pending" | "disabled" | "needs_auth" }
+  | { status: "failed" | "needs_client_registration"; error: string }
+
+export type McpServer = { status: McpStatus }
 
 export type ProjectMeta = {
   name?: string

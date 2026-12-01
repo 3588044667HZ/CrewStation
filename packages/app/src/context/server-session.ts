@@ -1,6 +1,6 @@
 import { Binary } from "@opencode-ai/core/util/binary"
 import { retry } from "@opencode-ai/core/util/retry"
-import type { OpenCodeEvent, SessionApi, SessionMessageInfo } from "@opencode-ai/client/promise"
+import type { SessionMessageInfo } from "@/utils/session-message-types"
 import type {
   Message,
   OpencodeClient,
@@ -11,19 +11,14 @@ import type {
   SessionStatus,
   Todo,
 } from "@opencode-ai/sdk/v2/client"
-import type { FileDiffInfo } from "@opencode-ai/client/promise"
+import type { FileDiffInfo } from "@/utils/file-diff"
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import { message as cleanMessage } from "@/utils/diffs"
 import { sessionNotFoundError } from "@/utils/server-errors"
 import { rootSession } from "@/utils/session-route"
-import { normalizeSessionInfo } from "@/utils/session"
-import { compareMessages, messageKey, normalizeSessionMessages } from "@/utils/session-message"
+import { compareMessages, messageKey } from "@/utils/session-message"
 import { dropSessionCaches, pickSessionCacheEvictions, SESSION_CACHE_LIMIT } from "./global-sync/session-cache"
-import { createV2SessionReducer, type V2SessionReduction } from "./server-session-v2-reducer"
-import type { ServerApi } from "@/utils/server"
-
-type MessageApi = ServerApi["message"]
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const SKIP_PARTS = new Set(["patch", "step-start", "step-finish"])
@@ -31,17 +26,6 @@ const initialMessagePageSize = 20
 const historyMessagePageSize = 200
 const sessionInfoLimit = 2_048
 const emptyIDs: ReadonlySet<string> = new Set()
-
-function needsOlderTurnRoot(source: readonly SessionMessageInfo[]) {
-  const boundary = source.find(
-    (message) =>
-      message.type === "user" ||
-      message.type === "shell" ||
-      message.type === "assistant" ||
-      (message.type === "synthetic" && message.description?.trim()),
-  )
-  return boundary?.type === "assistant"
-}
 
 type OptimisticItem = {
   message: Message
@@ -55,7 +39,6 @@ type MessagePage = {
   part: { id: string; part: Part[] }[]
   source?: SessionMessageInfo[]
   sourceMode?: "latest" | "older"
-  projectSource?: boolean
   cursor?: string
   complete: boolean
 }
@@ -183,141 +166,10 @@ function reconcileFetched<T extends { id: string }>(
   return options.compare ? items.sort(options.compare) : items
 }
 
-type ServerSessionOptions = { retry?: typeof retry; protocol?: Promise<"v1" | "v2"> }
+type ServerSessionOptions = { retry?: typeof retry }
 
-type CurrentEvent = {
-  id: string
-  type: string
-  metadata?: Record<string, unknown>
-  created?: number
-  data: Record<string, unknown>
-}
-
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-
-const idOrdinal = (value: unknown) => {
-  if (typeof value !== "string") return 0
-  const match = /(\d+)$/.exec(value)
-  return match ? Number(match[1]) : 0
-}
-
-function normalizeSessionEvent(input: OpenCodeEvent): OpenCodeEvent {
-  const event = input as unknown as CurrentEvent
-  const type = String(event.type)
-  if (!type.startsWith("session.next.")) return input
-  const data = event.data ?? {}
-  const timestamp = typeof data.timestamp === "number" ? data.timestamp : event.created
-  const base = { ...event, ...(timestamp === undefined ? {} : { created: timestamp }), data }
-  switch (type) {
-    case "session.next.prompt.admitted":
-    case "session.next.prompted": {
-      const prompt = record(data.prompt) ?? {}
-      const input = {
-        type: "user" as const,
-        data: {
-          text: typeof prompt.text === "string" ? prompt.text : "",
-          ...(Array.isArray(prompt.files) ? { files: prompt.files } : {}),
-          ...(Array.isArray(prompt.agents) ? { agents: prompt.agents } : {}),
-        },
-      }
-      return {
-        ...base,
-        type: type === "session.next.prompt.admitted" ? "session.input.admitted" : "session.input.promoted",
-        data: { inputID: data.messageID, input },
-      } as unknown as OpenCodeEvent
-    }
-    case "session.next.agent.switched":
-      return { ...base, type: "session.agent.selected" } as unknown as OpenCodeEvent
-    case "session.next.model.switched":
-      return { ...base, type: "session.model.selected" } as unknown as OpenCodeEvent
-    case "session.next.synthetic":
-      return { ...base, type: "session.synthetic" } as unknown as OpenCodeEvent
-    case "session.next.shell.started":
-      return { ...base, type: "session.shell.started" } as unknown as OpenCodeEvent
-    case "session.next.shell.ended":
-      return { ...base, type: "session.shell.ended" } as unknown as OpenCodeEvent
-    case "session.next.step.started":
-      return { ...base, type: "session.step.started" } as unknown as OpenCodeEvent
-    case "session.next.step.ended":
-      return { ...base, type: "session.step.ended" } as unknown as OpenCodeEvent
-    case "session.next.step.failed":
-      return { ...base, type: "session.step.failed" } as unknown as OpenCodeEvent
-    case "session.next.text.started":
-      return { ...base, type: "session.text.started", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
-    case "session.next.text.delta":
-      return { ...base, type: "session.text.delta", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
-    case "session.next.text.ended":
-      return { ...base, type: "session.text.ended", data: { ...data, ordinal: idOrdinal(data.textID) } } as unknown as OpenCodeEvent
-    case "session.next.reasoning.started":
-      return { ...base, type: "session.reasoning.started", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
-    case "session.next.reasoning.delta":
-      return { ...base, type: "session.reasoning.delta", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
-    case "session.next.reasoning.ended":
-      return { ...base, type: "session.reasoning.ended", data: { ...data, ordinal: idOrdinal(data.reasoningID) } } as unknown as OpenCodeEvent
-    case "session.next.tool.input.started":
-      return { ...base, type: "session.tool.input.started" } as unknown as OpenCodeEvent
-    case "session.next.tool.input.delta":
-      return { ...base, type: "session.tool.input.delta" } as unknown as OpenCodeEvent
-    case "session.next.tool.input.ended":
-      return { ...base, type: "session.tool.input.ended" } as unknown as OpenCodeEvent
-    case "session.next.tool.called": {
-      const provider = record(data.provider) ?? {}
-      return {
-        ...base,
-        type: "session.tool.called",
-        data: { ...data, executed: provider.executed ?? false, state: provider.metadata },
-      } as unknown as OpenCodeEvent
-    }
-    case "session.next.tool.progress":
-      return { ...base, type: "session.tool.progress", data: { ...data, metadata: data.structured } } as unknown as OpenCodeEvent
-    case "session.next.tool.success": {
-      const provider = record(data.provider) ?? {}
-      return {
-        ...base,
-        type: "session.tool.success",
-        data: { ...data, executed: provider.executed ?? false, metadata: data.structured },
-      } as unknown as OpenCodeEvent
-    }
-    case "session.next.tool.failed": {
-      const provider = record(data.provider) ?? {}
-      return {
-        ...base,
-        type: "session.tool.failed",
-        data: { ...data, executed: provider.executed ?? false, metadata: data.structured },
-      } as unknown as OpenCodeEvent
-    }
-    case "session.next.compaction.started":
-      return { ...base, type: "session.compaction.started" } as unknown as OpenCodeEvent
-    case "session.next.compaction.delta":
-      return { ...base, type: "session.compaction.delta" } as unknown as OpenCodeEvent
-    case "session.next.compaction.ended":
-      return { ...base, type: "session.compaction.ended" } as unknown as OpenCodeEvent
-    case "session.next.compaction.failed":
-      return { ...base, type: "session.compaction.failed" } as unknown as OpenCodeEvent
-    case "session.next.revert.staged":
-      return { ...base, type: "session.revert.staged" } as unknown as OpenCodeEvent
-    case "session.next.revert.cleared":
-      return { ...base, type: "session.revert.cleared" } as unknown as OpenCodeEvent
-    case "session.next.revert.committed":
-      return { ...base, type: "session.revert.committed" } as unknown as OpenCodeEvent
-    case "session.next.moved":
-      return { ...base, type: "session.moved" } as unknown as OpenCodeEvent
-    default:
-      return input
-  }
-}
-
-export function createServerSession(
-  client: OpencodeClient,
-  sessionApiOrOptions?: SessionApi | ServerSessionOptions,
-  messageApi?: MessageApi,
-  currentOptions?: ServerSessionOptions,
-) {
-  const sessionApi = messageApi ? (sessionApiOrOptions as SessionApi) : undefined
-  const options = messageApi ? currentOptions : (sessionApiOrOptions as ServerSessionOptions | undefined)
+export function createServerSession(client: OpencodeClient, inputOptions?: ServerSessionOptions) {
+  const options = inputOptions
   const [data, setData] = createStore({
     info: {} as Record<string, Session | undefined>,
     session_status: {} as Record<string, SessionStatus>,
@@ -337,7 +189,6 @@ export function createServerSession(
   const inflight = new Map<string, Promise<void>>()
   const inflightTodo = new Map<string, Promise<void>>()
   const optimistic = new Map<string, Map<string, OptimisticItem>>()
-  const v2 = createV2SessionReducer()
   const statusUpdatedAt = new Map<string, number>()
   const markStatus = (sessionID: string) => {
     statusUpdatedAt.set(sessionID, Date.now())
@@ -436,12 +287,10 @@ export function createServerSession(
     const pending = requests.get(sessionID)
     if (pending) return pending
     const active = generation(sessionID)
-    const request = sessionApi
-      ? sessionApi.get({ sessionID }).then(normalizeSessionInfo)
-      : client.session.get({ sessionID }).then((result) => {
-          if (!result.data) throw sessionNotFoundError(sessionID)
-          return result.data
-        })
+    const request = client.session.get({ sessionID }).then((result) => {
+      if (!result.data) throw sessionNotFoundError(sessionID)
+      return result.data
+    })
     const resolved = request.then((result) => {
       if (generations.get(sessionID) !== active) return result
       return remember(result)
@@ -616,7 +465,6 @@ export function createServerSession(
       inflight.delete(sessionID)
       inflightTodo.delete(sessionID)
       messageLoads.delete(sessionID)
-      v2.clear(sessionID)
       pendingParts.delete(sessionID)
       orphanParts.delete(sessionID)
       removedMessages.delete(sessionID)
@@ -664,34 +512,6 @@ export function createServerSession(
     )
 
   const fetchMessages = async (sessionID: string, limit: number, before?: string, onAttempt?: () => void) => {
-    if (messageApi && (await options?.protocol) !== "v1") {
-      const request = (cursor?: string) =>
-        (options?.retry ?? retry)(() => {
-          onAttempt?.()
-          return messageApi.list(cursor ? { sessionID, limit, cursor } : { sessionID, limit, order: "desc" })
-        })
-      const first = await request(before)
-      const pages = [first]
-      while (pages.at(-1)?.cursor.next && needsOlderTurnRoot(pages.flatMap((page) => page.data).toReversed())) {
-        const response = await request(pages.at(-1)!.cursor.next ?? undefined)
-        pages.push(response)
-        if (!response.data.length) break
-      }
-      const response = pages.at(-1)!
-      const source = pages.flatMap((page) => page.data).toReversed()
-      const normalized = normalizeSessionMessages(sessionID, source)
-      return {
-        session: normalized.messages.sort(compareMessages),
-        part: [...normalized.parts.entries()]
-          .map(([id, part]) => ({ id, part: part.sort((a, b) => cmp(a.id, b.id)) }))
-          .sort((a, b) => cmp(a.id, b.id)),
-        source,
-        sourceMode: before ? ("older" as const) : ("latest" as const),
-        projectSource: true,
-        cursor: response.cursor.next ?? undefined,
-        complete: response.data.length === 0,
-      }
-    }
     const response = await (options?.retry ?? retry)(() => {
       onAttempt?.()
       return client.session.messages({ sessionID, limit, before })
@@ -711,16 +531,6 @@ export function createServerSession(
   }
 
   const fetchMessage = async (sessionID: string, messageID: string, onAttempt?: () => void) => {
-    if (sessionApi && (await options?.protocol) !== "v1") {
-      const response = await (options?.retry ?? retry)(() => {
-        onAttempt?.()
-        return sessionApi.message({ sessionID, messageID })
-      })
-      const normalized = normalizeSessionMessages(sessionID, [response])
-      const message = normalized.messages[0]
-      if (!message) throw new Error(`Message not found: ${messageID}`)
-      return { message, parts: normalized.parts.get(messageID) ?? [] }
-    }
     const response = await (options?.retry ?? retry)(() => {
       onAttempt?.()
       return client.session.message({ sessionID, messageID })
@@ -816,20 +626,7 @@ export function createServerSession(
           )
         })()
       : undefined
-    const projected =
-      page.projectSource && source
-        ? (() => {
-            const normalized = normalizeSessionMessages(sessionID, source)
-            return {
-              ...page,
-              session: normalized.messages.sort(compareMessages),
-              part: [...normalized.parts.entries()]
-                .map(([id, part]) => ({ id, part: part.sort((a, b) => cmp(a.id, b.id)) }))
-                .sort((a, b) => cmp(a.id, b.id)),
-            }
-          })()
-        : page
-    const merged = mergeOptimisticPage(projected, [...(optimistic.get(sessionID)?.values() ?? [])])
+    const merged = mergeOptimisticPage(page, [...(optimistic.get(sessionID)?.values() ?? [])])
     merged.observed.forEach((item) => {
       if (!load?.clearedMessageParts.has(item.messageID)) confirmOptimistic(sessionID, item.messageID, item.parts)
     })
@@ -1007,122 +804,6 @@ export function createServerSession(
       typeof properties.part.sessionID === "string"
     )
       return properties.part.sessionID
-  }
-
-  const projectV2 = (reduction: V2SessionReduction) => {
-    reduction.touched.forEach((messageID) => messageLoads.get(reduction.sessionID)?.touchedSource.add(messageID))
-    setData("session_message", reduction.sessionID, reconcile(reduction.messages))
-    if (reduction.touched.length === 0) return
-
-    const touched = new Set(reduction.touched)
-    let parentID: string | undefined
-    for (const message of reduction.messages) {
-      if (message.type === "user" || (message.type === "synthetic" && message.description?.trim()))
-        parentID = message.id
-      if (message.type === "shell") {
-        if (touched.has(message.id)) touched.add(`${message.id}:assistant`)
-        parentID = undefined
-      }
-      if (message.type === "assistant" && touched.has(message.id) && parentID) touched.add(parentID)
-      if (message.type === "compaction" && touched.has(message.id) && parentID) touched.add(parentID)
-    }
-
-    const normalized = normalizeSessionMessages(reduction.sessionID, reduction.messages)
-    batch(() => {
-      for (const message of normalized.messages) {
-        if (!touched.has(message.id)) continue
-        apply({ type: "message.updated", properties: { sessionID: reduction.sessionID, info: message } })
-      }
-      for (const messageID of touched) {
-        const next = normalized.parts.get(messageID) ?? []
-        const nextIDs = new Set(next.map((part) => part.id))
-        for (const part of next) {
-          apply({ type: "message.part.updated", properties: { sessionID: reduction.sessionID, part } })
-        }
-        for (const part of data.part[messageID] ?? []) {
-          if (nextIDs.has(part.id)) continue
-          apply({
-            type: "message.part.removed",
-            properties: { sessionID: reduction.sessionID, messageID, partID: part.id },
-          })
-        }
-      }
-    })
-  }
-
-  const hydrateV2Message = (sessionID: string, messageID: string) => {
-    if (!sessionApi) return
-    void sessionApi
-      .message({ sessionID, messageID })
-      .then((message) => {
-        const current = data.session_message[sessionID] ?? []
-        const messages = [...current.filter((item) => item.id !== message.id), message].sort(compareMessages)
-        projectV2({ sessionID, messages, touched: [message.id] })
-      })
-      .catch(() => {})
-  }
-
-  const applyV2 = (input: OpenCodeEvent) => {
-    const event = normalizeSessionEvent(input)
-    if (!("data" in event) || !("sessionID" in event.data) || typeof event.data.sessionID !== "string") return
-    const sessionID = event.data.sessionID
-    const reduction = v2.reduce(data.session_message[sessionID] ?? [], event)
-    if (reduction) {
-      projectV2(reduction)
-      if (reduction.missing) hydrateV2Message(sessionID, reduction.missing)
-    }
-
-    if (event.type === "session.step.failed" || (event.type === "session.step.ended" && event.data.finish !== "tool-calls")) {
-      markStatus(sessionID)
-      setData("session_status", sessionID, { type: "idle" })
-    }
-
-    const info = data.info[sessionID]
-    if (event.type === "session.renamed" && info)
-      remember({ ...info, title: event.data.title, time: { ...info.time, updated: event.created } })
-    if (event.type === "session.moved" && info)
-      remember({
-        ...info,
-        projectID: event.data.projectID ?? info.projectID,
-        workspaceID: event.data.location.workspaceID,
-        directory: event.data.location.directory,
-        path: event.data.subpath,
-        time: { ...info.time, updated: event.created },
-      })
-    if (event.type === "session.usage.updated" && info)
-      remember({ ...info, cost: event.data.cost, tokens: event.data.tokens })
-    // if (event.type === "session.archived") {
-    //   if (info) remember({ ...info, time: { ...info.time, archived: event.created, updated: event.created } })
-    //   evict([sessionID])
-    // }
-    if (event.type === "session.execution.started") {
-      markStatus(sessionID)
-      setData("session_status", sessionID, { type: "busy" })
-    }
-    if (
-      event.type === "session.execution.succeeded" ||
-      event.type === "session.execution.failed" ||
-      event.type === "session.execution.interrupted"
-    ) {
-      markStatus(sessionID)
-      setData("session_status", sessionID, { type: "idle" })
-    }
-    if (event.type === "session.retry.scheduled") {
-      markStatus(sessionID)
-      setData("session_status", sessionID, {
-        type: "retry",
-        attempt: event.data.attempt,
-        message: event.data.error.message,
-        next: event.data.at,
-      })
-    }
-    if (event.type === "session.forked") void resolve(sessionID, { force: true }).catch(() => {})
-    if (
-      event.type === "session.revert.staged" ||
-      event.type === "session.revert.cleared" ||
-      event.type === "session.revert.committed"
-    )
-      void resolve(sessionID, { force: true }).catch(() => {})
   }
 
   const apply = (event: { type: string; properties?: unknown }) => {
@@ -1529,10 +1210,6 @@ export function createServerSession(
     async todo(sessionID: string, request?: { force?: boolean }) {
       touch(sessionID)
       if (data.todo[sessionID] !== undefined && !request?.force) return
-      if ((await options?.protocol) === "v2") {
-        setData("todo", sessionID, [])
-        return
-      }
       return runInflight(inflightTodo, sessionID, () => {
         const active = generation(sessionID)
         return (options?.retry ?? retry)(() => client.session.todo({ sessionID })).then((result) => {
@@ -1569,7 +1246,6 @@ export function createServerSession(
       if (count && count > 1) pinned.set(sessionID, count - 1)
     },
     apply,
-    applyV2,
   }
 }
 

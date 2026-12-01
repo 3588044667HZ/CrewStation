@@ -20,7 +20,13 @@ import { AuthLoginInput, GlobalUpgradeInput } from "../groups/global"
 function buildTimeFromBuildId(build: string) {
   const match = /^(\d{2})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(build)
   if (!match) return undefined
-  const date = new Date(2000 + Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
+  const date = new Date(
+    2000 + Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+  )
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 function toSession(session: ServerTokenAuth.TokenSession) {
@@ -106,12 +112,7 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
       const auth = yield* ServerAuth.Config
       if (!ServerAuth.required(auth)) return yield* new HttpApiError.Unauthorized({})
       const username = ctx.payload.username ?? auth.username
-      if (
-        !ServerAuth.authorized(
-          { username, password: Redacted.make(ctx.payload.password) },
-          auth,
-        )
-      ) {
+      if (!ServerAuth.authorized({ username, password: Redacted.make(ctx.payload.password) }, auth)) {
         return yield* new HttpApiError.Unauthorized({})
       }
       const pair = yield* Effect.promise(() =>
@@ -145,7 +146,8 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     })
 
     const health = Effect.fn("GlobalHttpApi.health")(function* () {
-      const buildTime = InstallationBuildTime === "local" ? buildTimeFromBuildId(InstallationBuild) : InstallationBuildTime
+      const buildTime =
+        InstallationBuildTime === "local" ? buildTimeFromBuildId(InstallationBuild) : InstallationBuildTime
       return {
         healthy: true as const,
         version: InstallationVersion,
@@ -165,7 +167,9 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
 
     const configUpdate = Effect.fn("GlobalHttpApi.configUpdate")(function* (ctx) {
       const result = yield* config.updateGlobal(ctx.payload)
-      if (result.changed) bridge.fork(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true }))
+      const autoApproveOnly = Object.keys(ctx.payload).length === 1 && Object.hasOwn(ctx.payload, "auto_approve")
+      if (result.changed && !autoApproveOnly)
+        bridge.fork(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true }))
       return result.info
     })
 

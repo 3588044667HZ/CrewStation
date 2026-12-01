@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionApi, SessionInfo, SessionListInput } from "@opencode-ai/client/promise"
+import type { SessionInfo } from "./server-api"
 import { listAllSessions, normalizeSessionInfo } from "./session"
+import type { SessionListApi, SessionListInput } from "./session"
 
 describe("normalizeSessionInfo", () => {
   test("adapts a current session to the app session shape", () => {
@@ -48,7 +49,7 @@ describe("normalizeSessionInfo", () => {
 
 describe("listAllSessions", () => {
   test("loads every page in server order and retains the query", async () => {
-    const calls: SessionListInput[] = []
+    const calls: Array<SessionListInput & { cursor?: string }> = []
     const pages = new Map<string | undefined, { data: SessionInfo[]; cursor: { next?: string } }>([
       [undefined, { data: [sessionInfo("session-3"), sessionInfo("session-2")], cursor: { next: "next" } }],
       ["next", { data: [sessionInfo("session-1", true)], cursor: {} }],
@@ -58,7 +59,7 @@ describe("listAllSessions", () => {
         calls.push(query)
         return pages.get(query.cursor) ?? { data: [], cursor: {} }
       },
-    } satisfies Pick<SessionApi, "list">
+    } satisfies SessionListApi
 
     const result = await listAllSessions(api, { directory: "/repo", order: "desc" })
 
@@ -78,7 +79,7 @@ describe("listAllSessions", () => {
         if (query.cursor) return { data: [], cursor: { next: "unused" } }
         return { data: [sessionInfo("session-1")], cursor: { next: "terminal" } }
       },
-    } satisfies Pick<SessionApi, "list">
+    } satisfies SessionListApi
 
     const result = await listAllSessions(api, { directory: "/repo", limit: 25 })
 

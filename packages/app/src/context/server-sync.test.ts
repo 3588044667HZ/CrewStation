@@ -1,15 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { OpencodeClient } from "@opencode-ai/sdk/v2/client"
-import type {
-  McpListInput,
-  McpResourceCatalogInput,
-  SessionApi,
-  SessionInfo,
-  SessionListInput,
-} from "@opencode-ai/client/promise"
 import { QueryClient } from "@tanstack/solid-query"
 import { canDisposeDirectory, pickDirectoriesToEvict } from "./global-sync/eviction"
-import { estimateRootSessionTotal, loadRootSessions } from "./global-sync/session-load"
+import { estimateRootSessionTotal } from "./global-sync/session-load"
 import {
   loadActiveSessionsQuery,
   loadLspQuery,
@@ -19,75 +12,59 @@ import {
 } from "./server-sync"
 import { ServerScope } from "@/utils/server-scope"
 import { createServerSession } from "./server-session"
-import type { ServerApi } from "@/utils/server"
-
-type McpApi = ServerApi["mcp"]
 
 describe("MCP queries", () => {
-  test("loads current servers for the requested location", async () => {
-    const calls: unknown[] = []
+  test("loads legacy servers for the requested directory", async () => {
     const queryClient = new QueryClient()
-    const result = await queryClient.fetchQuery(
-      loadMcpQuery(ServerScope.local, "/project", {
-        list: async (input: McpListInput = {}) => {
-          calls.push(input)
-          return {
-            location: { directory: "/project", project: { id: "project", directory: "/project" } },
-            data: [
-              { name: "docs", status: { status: "connected" } },
-              { name: "search", status: { status: "pending" } },
-            ],
-          }
-        },
-      } as unknown as McpApi),
-    )
+    const sdk = {
+      mcp: {
+        status: async () => ({
+          data: {
+            docs: { status: "connected" },
+            search: { status: "failed", error: "unavailable" },
+          },
+        }),
+      },
+    } as unknown as OpencodeClient
+    const result = await queryClient.fetchQuery(loadMcpQuery(ServerScope.local, "/project", sdk))
 
-    expect(calls).toEqual([{ location: { directory: "/project" } }])
-    expect(result).toEqual({ docs: { status: "connected" }, search: { status: "pending" } })
+    expect(result).toEqual({
+      docs: { status: "connected" },
+      search: { status: "failed", error: "unavailable" },
+    })
   })
 
-  test("loads and keys the current resource catalog", async () => {
-    const calls: unknown[] = []
+  test("loads and keys the legacy resource catalog", async () => {
     const queryClient = new QueryClient()
-    const result = await queryClient.fetchQuery(
-      loadMcpResourcesQuery(ServerScope.local, "/project", {
+    const sdk = {
+      experimental: {
         resource: {
-          catalog: async (input: McpResourceCatalogInput = {}) => {
-            calls.push(input)
-            return {
-              location: { directory: "/project", project: { id: "project", directory: "/project" } },
-              data: {
-                resources: [{ server: "docs", name: "Guide", uri: "docs://guide" }],
-                templates: [],
-              },
-            }
-          },
+          list: async () => ({
+            data: {
+              "docs:docs://guide": { client: "docs", name: "Guide", uri: "docs://guide" },
+            },
+          }),
         },
-      } as unknown as McpApi),
-    )
+      },
+    } as unknown as OpencodeClient
+    const result = await queryClient.fetchQuery(loadMcpResourcesQuery(ServerScope.local, "/project", sdk))
 
-    expect(calls).toEqual([{ location: { directory: "/project" } }])
-    expect(result).toEqual({ "docs:docs://guide": { server: "docs", name: "Guide", uri: "docs://guide" } })
+    expect(result).toMatchObject({
+      "docs:docs://guide": { name: "Guide", uri: "docs://guide", server: "docs" },
+    })
   })
 })
 
 describe("LSP query", () => {
-  test("does not call the legacy LSP endpoint on v2", async () => {
-    let calls = 0
+  test("loads the legacy LSP endpoint", async () => {
     const sdk = {
       lsp: {
-        status: async () => {
-          calls++
-          return { data: [] }
-        },
+        status: async () => ({ data: [] }),
       },
     } as unknown as OpencodeClient
-    const result = await new QueryClient().fetchQuery(
-      loadLspQuery(ServerScope.local, "/project", sdk, Promise.resolve("v2")),
-    )
+    const result = await new QueryClient().fetchQuery(loadLspQuery(ServerScope.local, "/project", sdk))
 
     expect(result).toEqual([])
-    expect(calls).toBe(0)
   })
 })
 
@@ -95,11 +72,9 @@ describe("active session query", () => {
   test("loads active sessions immediately and once per server cache", async () => {
     let calls = 0
     const queryClient = new QueryClient()
-    const options = loadActiveSessionsQuery(ServerScope.local, {
-      active: async () => {
-        calls++
-        return { ses_running: { type: "running" } }
-      },
+    const options = loadActiveSessionsQuery(ServerScope.local, async () => {
+      calls++
+      return { ses_running: { type: "running" } }
     })
 
     expect(await queryClient.fetchQuery(options)).toEqual({ ses_running: { type: "running" } })
@@ -191,57 +166,6 @@ describe("pickDirectoriesToEvict", () => {
   })
 })
 
-describe("loadRootSessions", () => {
-  test("loads and normalizes a limited page of root sessions", async () => {
-    const calls: SessionListInput[] = []
-
-    const result = await loadRootSessions({
-      api: {
-        list: async (query = {}) => {
-          calls.push(query)
-          return { data: [sessionInfo("session-1")], cursor: {} }
-        },
-      } satisfies Pick<SessionApi, "list">,
-      directory: "dir",
-      limit: 10,
-    })
-
-    expect(result.data).toEqual([
-      expect.objectContaining({ id: "session-1", directory: "dir", slug: "session-1", version: "" }),
-    ])
-    expect(result.limited).toBe(true)
-    expect(calls).toEqual([{ directory: "dir", parentID: null, limit: 10, order: "desc" }])
-  })
-
-  test("propagates list failures", () => {
-    expect(
-      loadRootSessions({
-        api: {
-          list: async () => {
-            throw new Error("failed")
-          },
-        } satisfies Pick<SessionApi, "list">,
-        directory: "dir",
-        limit: 25,
-      }),
-    ).rejects.toThrow("failed")
-  })
-})
-
-function sessionInfo(id: string) {
-  return {
-    id,
-    projectID: "project-1",
-    agent: "build",
-    model: { id: "model-1", providerID: "provider-1" },
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-    time: { created: 1, updated: 1 },
-    title: id,
-    location: { directory: "dir" },
-  } as SessionInfo
-}
-
 describe("estimateRootSessionTotal", () => {
   test("keeps exact total for full fetches", () => {
     expect(estimateRootSessionTotal({ count: 42, limit: 10, limited: false })).toBe(42)
@@ -287,7 +211,7 @@ describe("canDisposeDirectory", () => {
     ).toBe(false)
   })
 
-  test("accepts idle unpinned directory store", () => {
+  test("allows idle directories with stores", () => {
     expect(
       canDisposeDirectory({
         directory: "dir",

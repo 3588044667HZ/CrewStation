@@ -66,6 +66,9 @@ export const Info = Schema.Struct({
     description:
       "Automatically update to the latest version. Set to true to auto-update, false to disable, or 'notify' to show update notifications",
   }),
+  auto_approve: Schema.optional(Schema.Boolean).annotate({
+    description: "Automatically approve permission requests that would otherwise ask. Explicit deny rules still apply.",
+  }),
   disabled_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))).annotate({
     description: "Disable providers that are loaded automatically",
   }),
@@ -135,7 +138,9 @@ export const Info = Schema.Struct({
       max_value_bytes: Schema.optional(PositiveInt).annotate({
         description: "Maximum blackboard value size in bytes (default 65536)",
       }),
-      max_keys: Schema.optional(PositiveInt).annotate({ description: "Maximum blackboard keys per session tree (default 256)" }),
+      max_keys: Schema.optional(PositiveInt).annotate({
+        description: "Maximum blackboard keys per session tree (default 256)",
+      }),
     }),
   ).annotate({ description: "Shared team blackboard limits for the blackboard tool" }),
   username: Schema.optional(Schema.String).annotate({

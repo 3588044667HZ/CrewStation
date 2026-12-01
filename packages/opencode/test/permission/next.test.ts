@@ -4,6 +4,7 @@ import os from "os"
 import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect"
 import { EventV2Bridge } from "../../src/event-v2-bridge"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+import { Config } from "../../src/config/config"
 import { Permission } from "../../src/permission"
 import { InstanceBootstrap } from "../../src/project/bootstrap"
 import { InstanceStore } from "../../src/project/instance-store"
@@ -19,6 +20,20 @@ const env = AppNodeBuilder.build(
   [[InstanceStore.bootstrapNode, noopBootstrap]],
 )
 const it = testEffect(env)
+
+const autoApproveEnv = AppNodeBuilder.build(
+  LayerNode.group([Permission.node, Config.node, EventV2Bridge.node, CrossSpawnSpawner.node, InstanceStore.node]),
+  [
+    [InstanceStore.bootstrapNode, noopBootstrap],
+    [
+      Config.node,
+      Layer.mock(Config.Service, {
+        getGlobal: () => Effect.succeed({ auto_approve: true } as never),
+      }),
+    ],
+  ],
+)
+const itAutoApprove = testEffect(autoApproveEnv)
 
 const rejectAll = (message?: string) =>
   Effect.gen(function* () {
@@ -73,6 +88,45 @@ const list = () =>
     const permission = yield* Permission.Service
     return yield* permission.list()
   })
+
+itAutoApprove.instance(
+  "ask - auto-approves ask requests from global config",
+  () =>
+    Effect.gen(function* () {
+      const result = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "external_directory",
+        patterns: ["C:/Users/example/AppData/Local/Temp/file.txt"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      })
+
+      expect(result).toBeUndefined()
+      expect(yield* list()).toHaveLength(0)
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - auto-approve does not override explicit deny rules",
+  () =>
+    Effect.gen(function* () {
+      const err = yield* fail(
+        ask({
+          sessionID: SessionID.make("session_test"),
+          permission: "bash",
+          patterns: ["rm -rf /"],
+          metadata: {},
+          always: [],
+          ruleset: [{ permission: "bash", pattern: "*", action: "deny" }],
+        }),
+      )
+
+      expect(err).toBeInstanceOf(PermissionV1.DeniedError)
+    }),
+  { git: true },
+)
 
 // fromConfig tests
 

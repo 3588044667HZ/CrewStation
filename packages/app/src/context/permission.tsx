@@ -13,7 +13,6 @@ import { type DraftTab, useTabs } from "./tabs"
 import { useSettings } from "./settings"
 import { requireServerKey } from "@/utils/session-route"
 import type { ServerScope } from "@/utils/server-scope"
-import { normalizePermissionRequest } from "./global-sync/utils"
 import {
   acceptKey,
   applyGlobalAutoAccept,
@@ -199,6 +198,7 @@ export const { use: usePermission, provider: PermissionProvider } = createSimple
 })
 
 type PermissionState = ReturnType<typeof createServerPermissionState>
+type ConfigPatch = Parameters<ServerSync["updateConfig"]>[0] & { auto_approve?: boolean }
 type PermissionEvent = Parameters<Parameters<ServerSDK["event"]["listen"]>[0]>[0]
 
 function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }) {
@@ -226,7 +226,6 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
   )
 
   function enableConfiguredDirectory(directory: string) {
-    if (input.sdk.protocolKind() !== "v1") return
     if (meta.disposed || !ready()) return
     const [childStore] = input.sync.child(directory)
     if (childStore.config.permission !== "allow") return
@@ -238,6 +237,22 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
       }),
     )
   }
+
+  let globalAutoApproveSynced: boolean | undefined
+
+  function syncGlobalAutoApprove(enabled: boolean) {
+    if (globalAutoApproveSynced === enabled) return
+    globalAutoApproveSynced = enabled
+    const patch: ConfigPatch = { auto_approve: enabled }
+    void input.sync.updateConfig(patch).catch(() => {
+      globalAutoApproveSynced = undefined
+    })
+  }
+
+  createEffect(() => {
+    if (!ready()) return
+    if (isGlobalAutoAccepting(store.autoAccept)) syncGlobalAutoApprove(true)
+  })
 
   const MAX_RESPONDED = 1000
   const RESPONDED_TTL_MS = 60 * 60 * 1000
@@ -272,12 +287,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
   }
 
   const list = async (directory: string) => {
-    if ((await input.sdk.protocol) === "v1") {
-      return (await input.sdk.client.permission.list({ directory })).data ?? []
-    }
-    return input.sdk.api.permission.request
-      .list({ location: { directory } })
-      .then((result) => result.data.map(normalizePermissionRequest))
+    return (await input.sdk.client.permission.list({ directory })).data ?? []
   }
 
   function respondOnce(permission: PermissionRequest, directory?: string) {
@@ -398,6 +408,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept = applyGlobalAutoAccept(draft.autoAccept, true)
       }),
     )
+    syncGlobalAutoApprove(true)
 
     for (const [sessionID, permissions] of Object.entries(input.sync.session.data.permission)) {
       const directory = input.sync.session.lineage.peek(sessionID)?.session.directory
@@ -414,6 +425,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept = applyGlobalAutoAccept(draft.autoAccept, false)
       }),
     )
+    syncGlobalAutoApprove(false)
   }
 
   function disableDirectory(directory: string) {

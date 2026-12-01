@@ -1,7 +1,7 @@
-import type { McpServer } from "@opencode-ai/client/promise"
+import type { McpStatus } from "@/context/global-sync/types"
 
 export async function toggleMcp(input: {
-  status: McpServer["status"]["status"]
+  status: McpStatus["status"]
   connect: () => Promise<void>
   disconnect: () => Promise<void>
   authenticate: () => Promise<void>

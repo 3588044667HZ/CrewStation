@@ -2,7 +2,8 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { ConfigPermissionV1 } from "@opencode-ai/core/v1/config/permission"
 import { InstanceState } from "@/effect/instance-state"
 import { Wildcard } from "@opencode-ai/core/util/wildcard"
-import { Deferred, Effect, Layer, Context } from "effect"
+import { Deferred, Effect, Layer, Context, Option } from "effect"
+import { Config } from "@/config/config"
 import os from "os"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -82,6 +83,24 @@ const layer = Layer.effect(
       }
 
       if (!needsAsk) return
+
+      const config = yield* Effect.serviceOption(Config.Service)
+      const autoApprove = yield* Option.match(config, {
+        onNone: () => Effect.succeed(false),
+        onSome: (service) =>
+          service.getGlobal().pipe(
+            Effect.map((value) => value.auto_approve === true),
+            Effect.catch(() => Effect.succeed(false)),
+          ),
+      })
+      if (autoApprove) {
+        yield* Effect.logInfo("auto-approved", {
+          permission: request.permission,
+          patterns: request.patterns,
+          sessionID: request.sessionID,
+        })
+        return
+      }
 
       const id = request.id ?? PermissionV1.ID.ascending()
       const info: PermissionV1.Request = {

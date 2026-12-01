@@ -1481,13 +1481,20 @@ const layer = Layer.effect(
         // extend database from config
         for (const [providerID, provider] of configProviders) {
           const existing = database[providerID]
+          const configuredModels = Object.values(provider.models ?? {})
+          // A materialized provider carries a provider/api marker for every
+          // model. Treat that as a self-contained custom catalog; incomplete
+          // legacy entries still inherit reference metadata from models.dev.
+          const ownsModels =
+            configuredModels.length > 0 &&
+            configuredModels.every((model) => model.provider?.npm !== undefined || model.provider?.api !== undefined)
           const parsed: Info = {
             id: ProviderV2.ID.make(providerID),
             name: provider.name ?? existing?.name ?? providerID,
             env: provider.env ?? existing?.env ?? [],
             options: mergeDeep(existing?.options ?? {}, provider.options ?? {}),
             source: "config",
-            models: existing?.models ?? {},
+            models: ownsModels ? {} : (existing?.models ?? {}),
           }
 
           for (const [modelID, model] of Object.entries(provider.models ?? {})) {

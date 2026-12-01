@@ -1,7 +1,6 @@
 import { usePlatform } from "@/context/platform"
 import { ServerConnection } from "@/context/server"
-import { authTokenFromCredentials, createSdkForServer } from "./server"
-import { ClientError, OpenCode } from "@opencode-ai/client"
+import { createSdkForServer } from "./server"
 import { Accessor, createEffect, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
@@ -75,10 +74,9 @@ function wait(ms: number, signal?: AbortSignal) {
 
 function retryable(error: unknown, signal?: AbortSignal) {
   if (signal?.aborted) return false
-  if (error instanceof ClientError) return error.reason === "Transport"
+  if (error instanceof TypeError) return true
   if (!(error instanceof Error)) return false
   if (error.name === "AbortError" || error.name === "TimeoutError") return false
-  if (error instanceof TypeError) return true
   return /network|fetch|econnreset|econnrefused|enotfound|timedout/i.test(error.message)
 }
 
@@ -98,52 +96,21 @@ export async function checkServerHealth(
       .catch(() => ({ healthy: false }))
   }
   const attempt = async (count: number): Promise<ServerHealth> => {
-    const current = await OpenCode.make({
-      baseUrl: server.url,
-      fetch,
-      headers: server.password
-        ? {
-            Authorization: `Basic ${authTokenFromCredentials({ username: server.username, password: server.password })}`,
-          }
-        : undefined,
-    })
-      .health.get({ signal })
-      .then((x) => {
-        const metadata = x as {
-          version?: string
-          build?: string
-          buildTime?: string
-          device?: ServerDevice
-        }
-        return typeof x.healthy === "boolean"
-          ? {
-              data: {
-                healthy: x.healthy,
-                ...(metadata.version ? { version: metadata.version } : {}),
-                ...(metadata.build ? { build: metadata.build } : {}),
-                ...(metadata.buildTime ? { buildTime: metadata.buildTime } : {}),
-                ...(metadata.device ? { device: metadata.device } : {}),
-              },
-            }
-          : { error: new Error("Invalid health response") }
-      })
-      .catch((error) => ({ error }))
-    if ("data" in current && current.data) return current.data
-    if (signal?.aborted) return { healthy: false }
-
-    return createSdkForServer({ server, fetch, signal })
+    const current = await createSdkForServer({ server, fetch, signal })
       .global.health()
-      .then((x) => {
-        if (x.error) return next(count, x.error)
-        return {
-          healthy: x.data?.healthy === true,
-          ...(x.data?.version ? { version: x.data.version } : {}),
-          ...(x.data?.build ? { build: x.data.build } : {}),
-          ...(x.data?.buildTime ? { buildTime: x.data.buildTime } : {}),
-          ...(x.data?.device ? { device: x.data.device } : {}),
-        }
-      })
-      .catch((error) => next(count, error))
+      .then((x) => (x.error ? { error: x.error } : { data: x.data }))
+      .catch((error) => ({ error }))
+    if ("data" in current && current.data) {
+      return {
+        healthy: current.data.healthy === true,
+        ...(current.data.version ? { version: current.data.version } : {}),
+        ...(current.data.build ? { build: current.data.build } : {}),
+        ...(current.data.buildTime ? { buildTime: current.data.buildTime } : {}),
+        ...(current.data.device ? { device: current.data.device } : {}),
+      }
+    }
+    if (signal?.aborted) return { healthy: false }
+    return next(count, "error" in current ? current.error : new Error("Invalid health response"))
   }
   return attempt(0).finally(() => timeout?.clear?.())
 }

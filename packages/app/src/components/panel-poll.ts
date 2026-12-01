@@ -1,9 +1,8 @@
 import { onCleanup } from "solid-js"
 
 /**
- * `session.next.*` live events are not delivered on every server protocol
- * generation, so agent-team panels poll their read routes while the window is
- * visible. Event-driven refreshes still run when events do arrive.
+ * Agent-team panels poll their read routes while the window is visible because
+ * team live events are best-effort and may be missed.
  */
 export function createPanelPoll(refresh: () => void, intervalMs = 3000) {
   const tick = () => {

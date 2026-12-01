@@ -1,6 +1,6 @@
-import type { CompatibleApi } from "./server-compat"
+import type { ServerApi } from "./server-api"
 
-export type SessionRevertApi = Pick<CompatibleApi["session"], "interrupt" | "revert">
+export type SessionRevertApi = Pick<ServerApi["session"], "interrupt" | "revert">
 
 const RETRY_DELAYS = [200, 500, 1000]
 const INTERRUPT_WAIT_MS = 1_500

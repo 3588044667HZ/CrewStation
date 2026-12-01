@@ -7,7 +7,7 @@ import "@/server/event"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import semver from "semver"
-import { Device } from "@opencode-ai/protocol/groups/health"
+import { Device } from "@opencode-ai/server/device"
 import { described } from "./metadata"
 
 const GlobalHealth = Schema.Struct({

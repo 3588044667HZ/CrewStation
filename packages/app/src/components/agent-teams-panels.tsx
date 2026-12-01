@@ -1,16 +1,9 @@
-import { Component, For, Show, createEffect, createResource, onCleanup } from "solid-js"
+import { Component, For, Show, createEffect, createResource } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { useSDK } from "@/context/sdk"
 import { useLanguage } from "@/context/language"
-import { usePlatform } from "@/context/platform"
-import { createSessionEventRefresh } from "@/components/session-event-refresh"
 import { createPanelPoll } from "@/components/panel-poll"
 import {
-  activeStatusMap,
-  currentAgentTeamsPath,
-  fetchCurrentList,
-  isBlackboardEntry,
-  isPeerInboxMessage,
   teamChildrenFromSessions,
   type BlackboardEntry,
   type PeerInboxMessage,
@@ -21,23 +14,12 @@ import { formatElapsedTime } from "@/utils/time"
 
 export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
   const sdk = useSDK()
-  const platform = usePlatform()
   const language = useLanguage()
   const [entries, { refetch }] = createResource(
     () => props.sessionID,
     async (sessionID): Promise<BlackboardEntry[]> => {
-      const current = sdk()
-      if ((await current.protocol) === "v1") {
-        const result = await current.client.session.blackboard({ sessionID })
-        return result.data ?? []
-      }
-      return fetchCurrentList<BlackboardEntry>({
-        url: current.url,
-        path: currentAgentTeamsPath(sessionID, "blackboard"),
-        server: current.server.http,
-        fetch: platform.fetch ?? globalThis.fetch,
-        isItem: isBlackboardEntry,
-      })
+      const result = await sdk().client.session.blackboard({ sessionID })
+      return result.data ?? []
     },
   )
   // Polling returns freshly parsed objects every tick. Reconcile keyed rows so
@@ -50,7 +32,6 @@ export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
     if (!data) return
     setBoard("rows", reconcile(data, { key: "key" }))
   })
-  createSessionEventRefresh(["session.next.blackboard.changed"], () => void refetch())
   createPanelPoll(() => void refetch())
 
   return (
@@ -86,23 +67,12 @@ export const BlackboardPanel: Component<{ sessionID: string }> = (props) => {
 
 export const PeerInboxPanel: Component<{ sessionID: string }> = (props) => {
   const sdk = useSDK()
-  const platform = usePlatform()
   const language = useLanguage()
   const [messages, { refetch }] = createResource(
     () => props.sessionID,
     async (sessionID): Promise<PeerInboxMessage[]> => {
-      const current = sdk()
-      if ((await current.protocol) === "v1") {
-        const result = await current.client.session.inbox({ sessionID })
-        return result.data ?? []
-      }
-      return fetchCurrentList<PeerInboxMessage>({
-        url: current.url,
-        path: currentAgentTeamsPath(sessionID, "inbox"),
-        server: current.server.http,
-        fetch: platform.fetch ?? globalThis.fetch,
-        isItem: isPeerInboxMessage,
-      })
+      const result = await sdk().client.session.inbox({ sessionID })
+      return result.data ?? []
     },
   )
   // Same reconcile-by-key contract as the blackboard: peer messages are keyed
@@ -114,7 +84,6 @@ export const PeerInboxPanel: Component<{ sessionID: string }> = (props) => {
     if (!data) return
     setInbox("rows", reconcile(data, { key: "id" }))
   })
-  createSessionEventRefresh(["session.next.agent.message.sent"], () => void refetch())
   createPanelPoll(() => void refetch())
 
   return (
@@ -147,7 +116,6 @@ export const PeerInboxPanel: Component<{ sessionID: string }> = (props) => {
 
 type MemberState = "running" | "idle" | "completed" | "error" | "cancelled"
 type MemberActivity = { kind: "thinking" | "responding" | "working" | "tool"; tool?: string }
-type MemberLive = { state: MemberState; activity?: MemberActivity; note?: string }
 type DispatchMember = { state: MemberState; result?: string; tokens?: number; elapsedMs?: number; variant?: string }
 type TeamMemberRow = {
   sessionID: string
@@ -271,35 +239,23 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
   const [children, { refetch }] = createResource(
     () => props.sessionID,
     async (sessionID): Promise<TeamChild[]> => {
-      const current = sdk()
-      if ((await current.protocol) === "v1") {
-        const result = await current.client.session.children({ sessionID })
-        return teamChildrenFromSessions(result.data ?? [])
-      }
-      const result = await current.api.session.list({ parentID: sessionID, limit: 200, order: "desc" })
-      return teamChildrenFromSessions(result.data)
+      const result = await sdk().client.session.children({ sessionID })
+      return teamChildrenFromSessions(result.data ?? [])
     },
   )
   // Directory-wide status map is the fallback for members the panel has not
   // seen any team events for (plain task subagents, remounted panels).
   const [statuses, { refetch: refetchStatuses }] = createResource(
     async (): Promise<Record<string, SessionStatusLike>> => {
-      const current = sdk()
-      if ((await current.protocol) === "v1") {
-        const result = await current.client.session.status()
-        return result.data ?? {}
-      }
-      return activeStatusMap(await current.api.session.active())
+      const result = await sdk().client.session.status()
+      return result.data ?? {}
     },
   )
   const [dispatched, { refetch: refetchDispatched }] = createResource(
     () => props.sessionID,
     async (sessionID) => {
       const found = new Map<string, DispatchMember>()
-      const current = sdk()
-      // Dispatch is not ported to V2 yet, so skip the legacy message scan.
-      if ((await current.protocol) !== "v1") return found
-      const client = current.client
+      const client = sdk().client
       let before: string | undefined
       for (let page = 0; page < DISPATCH_SCAN_PAGES; page++) {
         const result = await client.session.messages({
@@ -315,7 +271,6 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
       return found
     },
   )
-  const [live, setLive] = createStore<Record<string, MemberLive>>({})
   const [activity, setActivity] = createStore<Record<string, MemberActivity>>({})
   let activityPending = false
 
@@ -323,8 +278,6 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
   // are polled for their latest message part to show what they are doing now.
   const refreshActivity = async () => {
     if (activityPending) return
-    // Dispatch activity is V1-only for now; V2 has no dispatch metadata yet.
-    if ((await sdk().protocol) !== "v1") return
     activityPending = true
     try {
       const running = (children() ?? []).filter((child) => {
@@ -345,15 +298,6 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
     }
   }
 
-  createSessionEventRefresh(
-    ["session.next.team.started", "session.next.team.member.ended", "session.next.team.ended"],
-    () => {
-      void refetch()
-      void refetchStatuses()
-      void refetchDispatched()
-    },
-  )
-
   let polls = 0
   createPanelPoll(() => {
     polls += 1
@@ -363,46 +307,10 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
     void refreshActivity()
   })
 
-  const stop = sdk().event.listen((event) => {
-    const record = event as unknown as { type?: string; properties?: Record<string, unknown> }
-    const data = record.properties
-    const sessionID = typeof data?.sessionID === "string" ? data.sessionID : undefined
-    if (!record.type || !sessionID) return
-    if (!(children() ?? []).some((child) => child.id === sessionID)) return
-    switch (record.type) {
-      case "session.next.team.member.ended": {
-        const state = data?.state
-        if (!isMemberState(state)) return
-        setLive(sessionID, {
-          state,
-          activity: undefined,
-          note: typeof data?.error === "string" ? data.error : undefined,
-        })
-        return
-      }
-      case "session.next.step.started":
-      case "session.next.reasoning.started":
-        setLive(sessionID, { state: "running", activity: { kind: "thinking" }, note: undefined })
-        return
-      case "session.next.text.started":
-        setLive(sessionID, { state: "running", activity: { kind: "responding" }, note: undefined })
-        return
-      case "session.next.tool.called": {
-        const tool = typeof data?.tool === "string" ? data.tool : undefined
-        setLive(sessionID, { state: "running", activity: { kind: "tool", tool }, note: undefined })
-        return
-      }
-    }
-  })
-  onCleanup(stop)
-
-  // 资源读取必须发生在用户 effect 内：在 memo/渲染作用域里读取这些轮询资源再
-  // refetch 时，Solid 的 Suspense 边界会认为加载中并把整页内容切到 fallback。
   const memberRows = () => {
     const dispatchStates = dispatched()
     const statusMap = statuses() ?? {}
     return (children() ?? []).map((child) => {
-      const current = live[child.id]
       const dispatchedMember = dispatchStates?.get(child.id)
       const fromStatus = statusMap[child.id]
       // Session status is the live source of running-ness; dispatch metadata
@@ -410,14 +318,13 @@ export const TeamPanel: Component<{ sessionID: string; onOpen?: (sessionID: stri
       // A dispatch part left at "running" after the member ended (background
       // mode before the settle write fix) must not pin the row to Running.
       const state: MemberState =
-        current?.state ??
-        (fromStatus?.type === "busy" || fromStatus?.type === "retry"
+        fromStatus?.type === "busy" || fromStatus?.type === "retry"
           ? "running"
           : dispatchedMember?.state && dispatchedMember.state !== "running"
             ? dispatchedMember.state
-            : "idle")
-      const activityEntry = state === "running" ? (current?.activity ?? activity[child.id]) : undefined
-      const detail = current?.note ?? dispatchedMember?.result
+            : "idle"
+      const activityEntry = state === "running" ? activity[child.id] : undefined
+      const detail = dispatchedMember?.result
       return {
         sessionID: child.id,
         title: child.title,
