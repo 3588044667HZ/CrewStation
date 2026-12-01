@@ -140,3 +140,5 @@
 | 2026-12-01 16:40 | 261201-1636-e1f1cf5-dirty | e1f1cf5 | refactor(v2): remove V2 protocol/client/server API; app/session-ui V1-only; delete core V2 session/runner/tools; V1 desktop installer (retry after transient exe lock) | 261201-1636-e1f1cf5-dirty | 261201-1636-e1f1cf5-dirty |
 | 2026-12-01 16:47 | 261201-1647-e1f1cf5-dirty | e1f1cf5 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-1647-e1f1cf5-dirty | - |
 | 2026-12-01 17:07 | 261201-1707-e1f1cf5-dirty | e1f1cf5 | fix(app): show older provider models when a connected provider has no recent models, so deepseek and deepseek-2 both appear in the chat model picker | 261201-1707-e1f1cf5-dirty | 261201-1707-e1f1cf5-dirty |
+| 2026-12-01 19:23 | 261201-1923-5d99ad3-dirty | 5d99ad3 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-1923-5d99ad3-dirty | - |
+| 2026-12-01 19:27 | 261201-1923-5d99ad3-dirty | 5d99ad3 | feat(prompt): stable section ordering, total context budget, base/user prompt budgeting; V1 desktop installer | 261201-1923-5d99ad3-dirty | 261201-1923-5d99ad3-dirty |
