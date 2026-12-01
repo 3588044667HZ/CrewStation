@@ -6,6 +6,7 @@ import { MCP } from "@/mcp"
 import { McpCatalog } from "@/mcp/catalog"
 import { Permission } from "@/permission"
 import { Tool } from "@/tool/tool"
+import * as ToolActivation from "@/tool/activation"
 import { ToolJsonSchema } from "@/tool/json-schema"
 import { ToolRegistry } from "@/tool/registry"
 import { Truncate } from "@/tool/truncate"
@@ -390,7 +391,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolIDs(tools, catalog.nonVisible) }
+  const activated = ToolActivation.active(input.session.id)
+  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolIDs(tools, catalog.active, catalog.hidden, activated) }
 
   for (const [key, entry] of Object.entries(yield* mcp.tools())) {
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
@@ -494,7 +496,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     tools[key] = item
   }
 
-  return { tools, activeTools: activeToolIDs(tools, catalog.nonVisible) }
+  return { tools, activeTools: activeToolIDs(tools, catalog.active, catalog.hidden, activated) }
 })
 
 // 展示与执行共用同一注册表，但可见性不同：execution 含隐藏工具用于调用解析，
@@ -507,12 +509,20 @@ export function toolCatalog<
     execution: [...input.visible, ...nonVisible],
     active: input.visible.map((item) => item.id),
     nonVisible,
+    hidden: Tool.hiddenTools(input.all),
+    deferred: Tool.deferredTools(input.all),
   }
 }
 
-function activeToolIDs(tools: Record<string, unknown>, hidden: readonly { readonly id: string }[]) {
+export function activeToolIDs(
+  tools: Record<string, unknown>,
+  visible: readonly string[],
+  hidden: readonly { readonly id: string }[],
+  activated: ReadonlySet<string>,
+) {
+  const visibleIDs = new Set(visible)
   const hiddenIDs = new Set(hidden.map((item) => item.id))
-  return Object.keys(tools).filter((id) => !hiddenIDs.has(id))
+  return Object.keys(tools).filter((id) => visibleIDs.has(id) || (activated.has(id) && !hiddenIDs.has(id)))
 }
 
 function toRecord(value: unknown) {

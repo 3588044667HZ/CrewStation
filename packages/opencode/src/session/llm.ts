@@ -29,6 +29,7 @@ import * as OtelTracer from "@effect/opentelemetry/Tracer"
 import { LLMAISDK } from "./llm/ai-sdk"
 import { LLMNativeRuntime } from "./llm/native-runtime"
 import { LLMRequestPrep } from "./llm/request"
+import * as ToolActivation from "@/tool/activation"
 
 export const OUTPUT_TOKEN_MAX = ProviderTransform.OUTPUT_TOKEN_MAX
 
@@ -317,6 +318,15 @@ const live: Layer.Layer<
           topP: prepared.params.topP,
           topK: prepared.params.topK,
           providerOptions: ProviderTransform.providerOptions(input.model, prepared.params.options),
+          prepareStep: () => {
+            const activated = ToolActivation.active(input.sessionID)
+            if (activated.size === 0) return
+            return {
+              activeTools: [
+                ...new Set([...prepared.activeTools, ...[...activated].filter((id) => prepared.tools[id])]),
+              ],
+            }
+          },
           activeTools: prepared.activeTools,
           tools: prepared.tools,
           toolChoice: input.toolChoice,

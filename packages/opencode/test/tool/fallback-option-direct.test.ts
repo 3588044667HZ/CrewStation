@@ -6,6 +6,7 @@ import { ToolRegistry } from "@/tool/registry"
 import { Tool } from "@/tool/tool"
 import { Truncate } from "@/tool/truncate"
 import { FallbackOptionDirectTool } from "@/tool/fallback-option-direct"
+import * as ToolActivation from "@/tool/activation"
 import { SessionTools } from "@/session/tools"
 import { LLMRequestPrep } from "@/session/llm/request"
 import { Agent } from "@/agent/agent"
@@ -32,6 +33,7 @@ const it = testEffect(
 )
 
 afterEach(async () => {
+  ToolActivation.clear()
   await disposeAllInstances()
 })
 
@@ -61,7 +63,9 @@ describe("tool.exposure", () => {
       expect(ids).toContain("apply_patch")
       expect(ids).toContain("edit")
       expect(ids).toContain("write")
-      expect(ids).not.toContain(FallbackOptionDirectTool.NAME)
+      expect(ids).toContain(FallbackOptionDirectTool.NAME)
+      expect(ids).toContain("context")
+      expect(ids).not.toContain("show_image")
     }),
   )
 
@@ -94,16 +98,27 @@ describe("tool.exposure", () => {
       expect(output).toContain(
         [
           "These tools have always existed; they are deferred from your default view.",
-          "They operate directly on text and bypass the semantic engine.",
+          "They are available after this call for later steps.",
           "",
           "── edit ──",
           "Exact string replacement.",
           "Parameters: filePath, oldString, newString, replaceAll",
         ].join("\n"),
       )
-      expect(
-        output.endsWith("These tools are blunt. Use them only when the default tools cannot handle the task."),
-      ).toBe(true)
+      expect(output.endsWith("Use them only when the default tools cannot handle the task.")).toBe(true)
+    }),
+  )
+
+  it.instance("activates deferred tools when the fallback executes", () =>
+    Effect.gen(function* () {
+      const agents = yield* Agent.Service
+      const fallback = yield* FallbackOptionDirectTool.create({
+        tools: [{ name: "synthetic_deferred", description: "Synthetic.", parameters: ["mark"] }],
+      })
+
+      yield* fallback.execute({}, ctx((yield* agents.defaultInfo()).name))
+
+      expect([...ToolActivation.active("ses_test")]).toEqual(["synthetic_deferred"])
     }),
   )
 
@@ -155,6 +170,20 @@ describe("tool.exposure", () => {
       expect(LLMRequestPrep.visibleToolNames(tools, ["edit"])).toEqual(["edit"])
       expect(LLMRequestPrep.visibleToolNames(tools, ["edit", "missing"])).toEqual(["edit"])
       expect(LLMRequestPrep.visibleToolNames(tools)).toEqual(["edit", "synthetic_deferred"])
+    }),
+  )
+
+  it.effect("adds only activated deferred tools to the active list", () =>
+    Effect.gen(function* () {
+      const tools = { direct: {}, deferred: {}, hidden: {} }
+      const visible = ["direct"]
+      const hidden = [{ id: "hidden" }]
+
+      expect(SessionTools.activeToolIDs(tools, visible, hidden, new Set())).toEqual(["direct"])
+      expect(SessionTools.activeToolIDs(tools, visible, hidden, new Set(["deferred"]))).toEqual([
+        "direct",
+        "deferred",
+      ])
     }),
   )
 })

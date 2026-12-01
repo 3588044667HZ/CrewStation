@@ -35,6 +35,7 @@ export const ShowImageTool = Tool.define<typeof Parameters, Metadata, FSUtil.Ser
     const fs = yield* FSUtil.Service
 
     return {
+      exposure: "deferred" as const,
       description: DESCRIPTION,
       parameters: Parameters,
       execute: (params: Schema.Schema.Type<typeof Parameters>, ctx: Tool.Context<Metadata>) =>

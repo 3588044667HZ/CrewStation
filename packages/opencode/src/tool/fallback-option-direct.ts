@@ -1,14 +1,15 @@
 import { Effect, Schema } from "effect"
 import * as Tool from "./tool"
+import * as ToolActivation from "./activation"
 
 export const NAME = "fallback_option_direct"
 
 // 语义工具失败时的统一回退提示；仅 edit_batch / blast_radius / read_view 在特定错误上追加。
 export const FALLBACK_HINT = "hint: use the direct edit or write tool instead."
 
-const DESCRIPTION = `Reveal the definitions of deferred tools that operate directly on text and bypass the semantic engine.
+const DESCRIPTION = `Reveal definitions for deferred tools.
 
-Call this when the default tool list cannot handle a task. It returns each deferred tool's full description and parameter names so the tool can be called directly afterwards.`
+Call this when the default tool list cannot handle a task. It returns each deferred tool's description and parameter names, and enables those tools for later steps.`
 
 export const Parameters = Schema.Struct({})
 
@@ -20,12 +21,12 @@ export type DirectTool = {
 
 const PREAMBLE = [
   "These tools have always existed; they are deferred from your default view.",
-  "They operate directly on text and bypass the semantic engine.",
+  "They are available after this call for later steps.",
 ] as const
 
 const EMPTY = "No tools are currently deferred."
 
-const EPILOGUE = "These tools are blunt. Use them only when the default tools cannot handle the task."
+const EPILOGUE = "Use them only when the default tools cannot handle the task."
 
 // 纯组装函数：生产调用传入注册表中的隐藏工具，测试可注入任意列表。
 export function renderFallbackOptionDirect(tools: readonly DirectTool[]): string {
@@ -45,12 +46,15 @@ export const create = (input: { readonly tools: readonly DirectTool[] }) =>
       Effect.succeed({
         description: DESCRIPTION,
         parameters: Parameters,
-        execute: () =>
-          Effect.succeed({
+        execute: (_params: unknown, ctx: Tool.Context) => {
+          const names = input.tools.map((tool) => tool.name)
+          ToolActivation.activate(ctx.sessionID, names)
+          return Effect.succeed({
             title: NAME,
-            metadata: { tools: input.tools.map((tool) => tool.name) },
+            metadata: { tools: names },
             output: renderFallbackOptionDirect(input.tools),
-          }),
+          })
+        },
       }),
     )
     return yield* Tool.init(info)
