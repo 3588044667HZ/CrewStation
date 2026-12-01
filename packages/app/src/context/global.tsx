@@ -234,11 +234,16 @@ function createServerCtx(
         })
         .then((directories) => directories.map((item) => item.directory))
         .catch(() => [] as string[]),
-      sdk.client.v2.session
-        .list({ limit: 200, order: "desc" })
+      sdk.client.experimental.session
+        .list({ limit: 200, roots: true })
         .then((result) =>
           recentSessionDirectories({
-            sessions: result.data?.data ?? [],
+            sessions: (result.data ?? []).map((session) => ({
+              parentID: session.parentID,
+              projectID: session.projectID,
+              location: { directory: session.directory },
+              time: session.time,
+            })),
             projects: sync.data.project,
             recentlyClosed: projects.recentlyClosed(),
           }),
