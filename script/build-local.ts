@@ -39,7 +39,7 @@ const HELP = `Usage: bun run build:local [options]
   --package        build and package win-unpacked only (electron-builder --win --dir)
   --deploy <dir>   copy win-unpacked to <dir>; requires --package
   --channel <c>    dev | beta | prod (default: dev)
-  --no-web         skip the Web UI build
+  --no-web         skip building and embedding the Web UI
   --no-semantic    skip the semantic jar build
   --semantic       require the semantic jar build to succeed
   --sourcemaps     generate local sourcemaps
@@ -88,8 +88,10 @@ const settled = <T>(promise: Promise<T>) =>
     (error: unknown) => ({ ok: false as const, error }),
   )
 
-step("并行构建服务端 bundle、Web UI 与语义引擎")
-const server = settled($`bun script/build-node.ts`.cwd(opencodeDir))
+if (has("--no-web")) process.env.OPENCODE_SKIP_EMBED_WEB_UI = "1"
+else delete process.env.OPENCODE_SKIP_EMBED_WEB_UI
+
+step("build Web UI and semantic engine in parallel")
 const web = has("--no-web") ? undefined : settled($`bun run build`.cwd(appDir))
 const semantic = has("--no-semantic")
   ? undefined
@@ -99,14 +101,12 @@ const semantic = has("--no-semantic")
         : $`bun run script/build-semantic.ts`.cwd(root),
     )
 
-const parallel = await Promise.all([server, web, semantic].filter((item) => item !== undefined))
-const serverResult = parallel[0]
-if (!serverResult?.ok) {
-  const error = serverResult && "error" in serverResult ? serverResult.error : new Error("server build failed")
-  throw error
-}
+const parallel = await Promise.all([web, semantic].filter((item) => item !== undefined))
 const parallelFailure = parallel.find((item) => !item.ok)
 if (parallelFailure && !parallelFailure.ok) throw parallelFailure.error
+
+step(has("--no-web") ? "build server bundle" : "build server bundle with embedded Web UI")
+await $`bun script/build-node.ts`.cwd(opencodeDir)
 
 step("构建桌面 GUI（packages/desktop → out）")
 await $`bunx electron-vite build`.cwd(desktopDir)
@@ -131,6 +131,12 @@ if (newest.stat.mtimeMs + 5_000 < serverStat.mtimeMs)
   throw new Error(`GUI bundle 陈旧：out/main/chunks/${newest.name} 早于 dist/node/node.js，请确认 electron-vite build 成功`)
 
 console.log(`  server: dist/node/node.js (${(serverStat.size / 1e6).toFixed(1)} MB)`)
+if (!has("--no-web")) {
+  const webUI = await readdir(path.join(chunksDir, "web-ui")).catch(() => [])
+  if (!webUI.some((name) => /^index-.*\.html$/.test(name)))
+    throw new Error(`GUI bundle missing embedded Web UI: ${path.join(chunksDir, "web-ui")}`)
+}
+
 console.log(`  gui:    out/main/chunks/${newest.name} (${(newest.stat.size / 1e6).toFixed(1)} MB)`)
 
 step("更新 BUILD.md")

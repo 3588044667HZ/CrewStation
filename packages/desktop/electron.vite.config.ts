@@ -82,6 +82,10 @@ const require = __cjs_mod__.createRequire(import.meta.url);
             if (!l.endsWith(".wasm")) continue
             await fs.writeFile(`./out/main/chunks/${l}`, await fs.readFile(`${OPENCODE_SERVER_DIST}/${l}`))
           }
+          const webUI = `${OPENCODE_SERVER_DIST}/web-ui`
+          await fs.rm("./out/main/chunks/web-ui", { recursive: true, force: true })
+          if (await fs.stat(webUI).then(() => true, () => false))
+            await fs.cp(webUI, "./out/main/chunks/web-ui", { recursive: true })
         },
       },
     ],

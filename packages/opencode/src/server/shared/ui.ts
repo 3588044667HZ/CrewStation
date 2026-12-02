@@ -2,9 +2,12 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Effect, Stream } from "effect"
 import { HttpBody, HttpClient, HttpClientRequest, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { createHash } from "node:crypto"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { ProxyUtil } from "../proxy-util"
 
 let embeddedUIPromise: Promise<Record<string, string> | null> | undefined
+const embeddedUIDirectory = path.dirname(fileURLToPath(import.meta.url))
 
 export const UI_UPSTREAM = new URL("https://app.opencode.ai")
 
@@ -41,11 +44,23 @@ export function upstreamURL(path: string) {
   return new URL(path, UI_UPSTREAM).toString()
 }
 
+export function normalizeEmbeddedUI(files: Record<string, string> | null | undefined) {
+  if (!files?.["index.html"]) return null
+  return Object.fromEntries(
+    Object.entries(files).map(([name, file]) => [
+      name,
+      path.isAbsolute(file) ? file : path.resolve(embeddedUIDirectory, file),
+    ]),
+  )
+}
+
 export function embeddedUI(disableEmbeddedWebUi: boolean) {
   if (disableEmbeddedWebUi) return Promise.resolve(null)
   return (embeddedUIPromise ??=
     // @ts-expect-error - generated file at build time
-    import("opencode-web-ui.gen.ts").then((module) => module.default as Record<string, string>).catch(() => null))
+    import("opencode-web-ui.gen.ts")
+      .then((module) => normalizeEmbeddedUI(module.default as Record<string, string>))
+      .catch(() => null))
 }
 
 function notFound() {

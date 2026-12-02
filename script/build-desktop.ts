@@ -35,7 +35,7 @@ const value = (name: string, fallback: string) => {
 
 const help = `Usage: bun run script/build-desktop.ts <backend|frontend|desk|all|installer> [options]
 
-  backend   build packages/opencode/dist/node and copy the standalone CLI into packages/desktop/resources
+  backend   build packages/app/dist, packages/opencode/dist/node, and copy the standalone CLI into packages/desktop/resources
   frontend  build packages/app/dist and packages/desktop/out (requires backend first)
   desk      package existing desktop artifacts without compiling (backend/frontend build IDs must match)
   all       run backend, frontend, desk; produces win-unpacked only
@@ -120,10 +120,17 @@ function cliNames() {
     : { built: "opencode", resource: "opencode-cli" }
 }
 
-async function backend(semantic: boolean) {
+async function buildWebUI() {
+  step("build Web UI (packages/app/dist)")
+  await $`bun run build`.cwd(appDir)
+}
+
+async function backend(semantic: boolean, webUI = true) {
   const state = await makeBuildId()
   process.env.OPENCODE_BUILD_ID = state.id
   step(`backend build ${state.id}`)
+
+  if (webUI) await buildWebUI()
 
   step("构建服务端 sidecar bundle (dist/node)")
   await $`bun script/build-node.ts`.cwd(opencodeDir)
@@ -147,14 +154,13 @@ async function backend(semantic: boolean) {
   console.log(`\nbackend done: ${state.id}`)
 }
 
-async function frontend() {
+async function frontend(webUI = true) {
   const backendState = await readState(backendStateFile)
   if (!backendState) throw new Error("missing backend build; run `bun run build:backend` first")
   process.env.OPENCODE_BUILD_ID = backendState.id
   step(`frontend build ${backendState.id}`)
 
-  step("构建 Web UI (packages/app/dist)")
-  await $`bun run build`.cwd(appDir)
+  if (webUI) await buildWebUI()
 
   step("构建桌面 GUI (packages/desktop/out)")
   await $`bunx electron-vite build`.cwd(desktopDir)
@@ -165,6 +171,9 @@ async function frontend() {
   const chunksDir = path.join(desktopDir, "out/main/chunks")
   const chunks = (await readdir(chunksDir).catch(() => [])).filter((name) => /^node-.*\.js$/.test(name))
   if (chunks.length === 0) throw new Error(`GUI bundle missing embedded server chunk: ${chunksDir}`)
+  const webUIFiles = await readdir(path.join(chunksDir, "web-ui")).catch(() => [])
+  if (!webUIFiles.some((name) => /^index-.*\.html$/.test(name)))
+    throw new Error(`GUI bundle missing embedded Web UI: ${path.join(chunksDir, "web-ui")}`)
   const newest = (
     await Promise.all(chunks.map(async (name) => ({ name, info: await stat(path.join(chunksDir, name)) })))
   ).toSorted((a, b) => b.info.mtimeMs - a.info.mtimeMs)[0]!
@@ -206,7 +215,7 @@ async function desk(installer: boolean, deployDir: string | undefined) {
 
 async function all(installer: boolean) {
   await backend(!has("no-semantic"))
-  await frontend()
+  await frontend(false)
   await desk(installer, value("deploy", ""))
 }
 
