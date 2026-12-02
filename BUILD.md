@@ -155,3 +155,4 @@
 | 2026-12-02 09:41 | 261202-0941-5af48b4-dirty | 5af48b4 | chore(build): record V1 backup/reference restoration build | 261202-0941-5af48b4-dirty | 261202-0941-5af48b4-dirty |
 | 2026-12-02 10:18 | 261202-1018-66af10a-dirty | 66af10a | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-1018-66af10a-dirty | 261202-1018-66af10a-dirty |
 | 2026-12-02 12:40 | 261202-1240-59abe8d-dirty | 59abe8d | chore(build): record V1 auth builds; docs: audit remaining V2 runtime residue; chore(ci): enforce the V1 runtime boundary; test(server): cover V1 backup and reference auth | 261202-1240-59abe8d-dirty | 261202-1240-59abe8d-dirty |
+| 2026-12-02 12:58 | 261202-1258-9c58272-dirty | 9c58272 | chore(build): record latest desktop build; chore(build): split unpacked and installer commands | 261202-1258-9c58272-dirty | 261202-1258-9c58272-dirty |
