@@ -33,35 +33,40 @@ const value = (name: string, fallback: string) => {
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback
 }
 
-const help = `用法: bun run script/build-desktop.ts <backend|frontend|desk|all> [选项]
+const help = `Usage: bun run script/build-desktop.ts <backend|frontend|desk|all|installer> [options]
 
-  backend   构建 packages/opencode/dist/node，构建 standalone CLI 并复制到 packages/desktop/resources
-  frontend  构建 packages/app/dist 和 packages/desktop/out（需要先运行 backend）
-  desk      只打包/部署现有 desktop 产物，不编译（需要 backend + frontend 的 build ID 一致）
-  all       依次执行 backend、frontend、desk
+  backend   build packages/opencode/dist/node and copy the standalone CLI into packages/desktop/resources
+  frontend  build packages/app/dist and packages/desktop/out (requires backend first)
+  desk      package existing desktop artifacts without compiling (backend/frontend build IDs must match)
+  all       run backend, frontend, desk; produces win-unpacked only
+  installer run backend, frontend, desk and generate the NSIS installer
 
-选项:
-  --channel <dev|beta|prod>  构建 channel（默认 env 或 dev）
-  --semantic                 backend/all 时要求构建语义 jar
-  --no-semantic              all 时跳过语义 jar
-  --installer                desk 生成 NSIS 安装器（默认只生成 win-unpacked 目录）
-  --deploy <dir>             desk 打包后覆盖到目标目录（目标 app 必须先完全退出）
-  -h, --help                 显示帮助
+Options:
+  --channel <dev|beta|prod>  build channel (default: env or dev)
+  --semantic                require the semantic jar for backend/all/installer
+  --no-semantic             skip the semantic jar for all/installer
+  --deploy <dir>            copy the packaged output to <dir> (target app must be closed)
+  -h, --help                show this help
 
-示例:
+Examples:
   bun run build:backend --semantic
   bun run build:frontend
-  bun run build:desk --deploy E:\\opencode-desktop-dev
-  bun run build:desktop --semantic --deploy E:\\opencode-desktop-dev
+  bun run build:desk --deploy E:/opencode-desktop-dev
+  bun run build:desktop --semantic
+  bun run build:installer
 `
 
 if (!mode || has("help") || mode === "-h" || mode === "--help") {
   console.log(help)
   process.exit(mode ? 0 : 2)
 }
-if (!["backend", "frontend", "desk", "all"].includes(mode)) {
+if (!["backend", "frontend", "desk", "all", "installer"].includes(mode)) {
   console.error(`unknown mode: ${mode}`)
   console.log(help)
+  process.exit(2)
+}
+if (has("installer")) {
+  console.error("--installer was removed; use `bun run build:installer`")
   process.exit(2)
 }
 
@@ -199,15 +204,18 @@ async function desk(installer: boolean, deployDir: string | undefined) {
   console.log(`\ndesktop package done: ${backendState.id}`)
 }
 
+async function all(installer: boolean) {
+  await backend(!has("no-semantic"))
+  await frontend()
+  await desk(installer, value("deploy", ""))
+}
+
 try {
   if (mode === "backend") await backend(has("semantic"))
   if (mode === "frontend") await frontend()
-  if (mode === "desk") await desk(has("installer"), value("deploy", ""))
-  if (mode === "all") {
-    await backend(!has("no-semantic"))
-    await frontend()
-    await desk(has("installer"), value("deploy", ""))
-  }
+  if (mode === "desk") await desk(false, value("deploy", ""))
+  if (mode === "all") await all(false)
+  if (mode === "installer") await all(true)
 } catch (error) {
   console.error(`build failed: ${error instanceof Error ? error.message : String(error)}`)
   process.exit(1)

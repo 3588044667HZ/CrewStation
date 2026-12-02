@@ -292,7 +292,8 @@ bun run build:server    # 独立无头 server + 内嵌 Web UI
 bun run build:backend   # 构建后端（dist/node + standalone CLI）
 bun run build:frontend  # 构建 Web UI + desktop GUI（GUI 内嵌后端）
 bun run build:desk      # 只打包 desktop 产物
-bun run build:desktop   # 后端 + 前端 + 打包 desktop
+bun run build:desktop   # 后端 + 前端 + 打包 desktop（仅 win-unpacked）
+bun run build:installer # 后端 + 前端 + 打包 desktop + NSIS 安装器
 
 bun run deploy:headless # 部署无头 server
 ```
@@ -304,15 +305,16 @@ bun run deploy:headless # 部署无头 server
 | `bun run build:backend` | 构建 `dist/node`，并把 standalone CLI 复制到 `packages/desktop/resources/opencode-cli.exe` | 无 |
 | `bun run build:frontend` | 构建 `packages/app/dist` 和 `packages/desktop/out` | 需要先有 backend 产物 |
 | `bun run build:desk` | 只打包/部署现有 desktop 产物，不编译 | backend + frontend build ID 必须一致 |
-| `bun run build:desktop` | 依次执行 backend、frontend、desk | 完整 desktop 链路 |
+| `bun run build:desktop` | 依次执行 backend、frontend、desk | 完整 desktop 链路，仅产出 `win-unpacked` |
+| `bun run build:installer` | 依次执行 backend、frontend、desk 并生成 NSIS 安装器 | 完整 desktop 链路 |
 | `bun run build:server` | 独立无头 server + 内嵌 Web UI | 与 desktop 产物独立 |
 | `bun run deploy:headless` | 在远端同步、构建并部署无头 server | 与 desktop 产物独立 |
 
 - Desktop GUI（`out/main`）会内嵌 backend 的 `dist/node`；**后端变了必须跑 `build:frontend`**，不能只跑 `build:desk`。
 - 只改前端：`build:frontend` → `build:desk`。
-- 只打包：`build:desk`；`--installer` 生成 NSIS 安装器，`--deploy <dir>` 覆盖部署到运行目录（目标 app 必须先完全退出）。
+- 只打包：`build:desk`，只产出 `win-unpacked`；安装版使用 `build:installer`；`--deploy <dir>` 覆盖部署到运行目录（目标 app 必须先完全退出）。
 - 语义 jar 属于 desktop 资源；`build:desktop` 默认构建，`build:backend --semantic` 也可单独构建。
-- `bun run build:local` 仍保留为旧的 all-in-one 构建；拆分命令不会自动写入完整的 desktop 构建记录；需要时用 `build:local` 或手工追加。
+- `bun run build:local` 仍保留为旧的 all-in-one 构建，只生成 `win-unpacked`；安装版统一使用 `build:installer`。
 
 ### 独立 Server（浏览器 GUI）
 

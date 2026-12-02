@@ -17,6 +17,7 @@
     "build:frontend": "bun run script/build-desktop.ts frontend",
     "build:desk": "bun run script/build-desktop.ts desk",
     "build:desktop": "bun run script/build-desktop.ts all",
+    "build:installer": "bun run script/build-desktop.ts installer",
     "deploy:headless": "bun run script/deploy-headless.ts",
     "build:semantic": "bun run script/build-semantic.ts",
     "check:v1-boundary": "bun run script/check-v1-boundary.ts",

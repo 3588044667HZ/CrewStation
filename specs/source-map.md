@@ -308,8 +308,11 @@ bun run build:local --no-web
 bun run build:local --no-semantic
 bun run build:local --semantic
 
-# 打包/部署（示例）
+# 打包/部署（示例，仅 win-unpacked）
 bun run build:local --package --deploy D:/opencode-desktop-dev
+
+# 安装版单独构建（完整构建 + NSIS）
+bun run build:installer
 ```
 
 语义 jar 构建会先写到 `semantic-server/build-local/semantic-server.next.jar`：如果 `semantic-server.jar` 正被运行中的守护占用，就保留 `.next.jar`，打包配置会自动选择最新的 jar；关闭应用后再次构建即可激活。

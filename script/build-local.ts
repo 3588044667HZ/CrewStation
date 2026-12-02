@@ -34,24 +34,28 @@ const value = (flag: string) => {
   return index === -1 ? undefined : args[index + 1]
 }
 
-const HELP = `用法: bun run build:local [选项]
+const HELP = `Usage: bun run build:local [options]
 
-  --package        构建后打包未打包目录 win-unpacked（electron-builder --win --dir，快，用于本地部署）
-  --installer      在打包基础上额外产出 NSIS 安装器（electron-builder --win，慢，用于分发给其他机器）
-  --deploy <dir>   把 packages/desktop/dist/win-unpacked 覆盖到 <dir>（例如 D:/opencode-desktop-dev）
-                   需先 --package 或 --installer；请先完全退出目标目录里正在运行的 OpenCode
-  --channel <c>    dev | beta | prod（默认 dev，决定 appId/productName/图标）
-  --no-web         跳过 Web UI 构建（LAN 访问将回退到 sidecar 自带 UI）
-  --no-semantic    跳过语义引擎 jar 构建
-  --semantic       要求语义引擎 jar 构建成功（默认失败只警告）
-  --sourcemaps     生成本地 sourcemap（默认关闭以加速构建）
-  -h, --help       显示帮助
+  --package        build and package win-unpacked only (electron-builder --win --dir)
+  --deploy <dir>   copy win-unpacked to <dir>; requires --package
+  --channel <c>    dev | beta | prod (default: dev)
+  --no-web         skip the Web UI build
+  --no-semantic    skip the semantic jar build
+  --semantic       require the semantic jar build to succeed
+  --sourcemaps     generate local sourcemaps
+  -h, --help       show this help
 
-默认（无参数）做四步：服务端 bundle + 桌面 GUI bundle + Web UI bundle + 语义引擎 jar（--no-web / --no-semantic 可跳过）。`
+Default: server bundle + desktop GUI bundle + Web UI bundle + semantic jar.
+For the installer, use: bun run build:installer
+`
 
 if (has("--help") || has("-h")) {
   console.log(HELP)
   process.exit(0)
+}
+if (has("--installer")) {
+  console.error("--installer moved to `bun run build:installer`")
+  process.exit(2)
 }
 
 const channelArg = value("--channel")
@@ -133,27 +137,18 @@ step("更新 BUILD.md")
 await updateBuildLog({ buildId, sha, dirty, time })
 console.log(`  已记录 ${buildId}`)
 
-const packageRequested = has("--package") || has("--installer")
-const installer = has("--installer")
+const packageRequested = has("--package")
 
 if (packageRequested) {
-  step(
-    installer
-      ? `打包（electron-builder --win，含 NSIS 安装器，channel=${channel}）`
-      : `打包（electron-builder --win --dir，仅 win-unpacked，channel=${channel}）`,
-  )
+  step(`package win-unpacked only (electron-builder --win --dir, channel=${channel})`)
   await $`bun ./scripts/copy-icons.ts ${channel}`.cwd(desktopDir)
   await $`bun ./scripts/copy-metainfo.ts ${channel}`.cwd(desktopDir)
-  if (installer) {
-    await $`bunx electron-builder --win --config electron-builder.config.ts`.cwd(desktopDir)
-  } else {
-    await $`bunx electron-builder --win --dir --config electron-builder.config.ts`.cwd(desktopDir)
-  }
+  await $`bunx electron-builder --win --dir --config electron-builder.config.ts`.cwd(desktopDir)
 }
 
 const deployDir = value("--deploy")
 if (deployDir) {
-  if (!packageRequested) throw new Error("--deploy 需要与 --package 或 --installer 一起使用")
+  if (!packageRequested) throw new Error("--deploy requires --package")
   const from = path.join(desktopDir, "dist", "win-unpacked")
   const statFrom = await stat(from).catch(() => undefined)
   if (!statFrom?.isDirectory()) throw new Error(`未找到打包产物: ${from}`)
