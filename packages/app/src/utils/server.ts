@@ -1,5 +1,5 @@
 import { createOpencodeClient } from "@opencode-ai/sdk/v2/client"
-import type { ServerConnection } from "@/context/server"
+import { ServerConnection } from "@/context/server"
 import type { ServerApiRequest } from "@/utils/server-api"
 import { decode64 } from "@/utils/base64"
 
@@ -29,12 +29,8 @@ export function createServerRequest(
     }
     const headers: Record<string, string> = {}
     if (input.directory) headers["x-opencode-directory"] = encodeURIComponent(input.directory)
-    if (server.password) {
-      headers.Authorization = `Basic ${authTokenFromCredentials({
-        username: server.username,
-        password: server.password,
-      })}`
-    }
+    const authorization = authorizationForServer(server)
+    if (authorization) headers.Authorization = authorization
     if (input.body !== undefined) headers["Content-Type"] = "application/json"
     const response = await fetcher(url, {
       method: input.method ?? "GET",
@@ -50,24 +46,30 @@ export function createServerRequest(
   }
 }
 
+export function authorizationForServer(server: ServerConnection.HttpBase) {
+  const auth = ServerConnection.authOf(server)
+  if (!auth) return
+  if (auth.type === "token") return `Bearer ${auth.token}`
+  return `Basic ${authTokenFromCredentials(auth)}`
+}
+
+export function authHeadersForServer(server: ServerConnection.HttpBase) {
+  const authorization = authorizationForServer(server)
+  if (!authorization) return
+  return { Authorization: authorization }
+}
+
 export function createSdkForServer({
   server,
   ...config
 }: Omit<NonNullable<Parameters<typeof createOpencodeClient>[0]>, "baseUrl"> & {
   server: ServerConnection.HttpBase
 }) {
-  const auth = (() => {
-    if (!server.password) return
-    return {
-      Authorization: `Basic ${authTokenFromCredentials({ username: server.username, password: server.password })}`,
-    }
-  })()
-
   return createOpencodeClient({
     ...config,
     headers: {
       ...(config.headers instanceof Headers ? Object.fromEntries(config.headers.entries()) : config.headers),
-      ...auth,
+      ...authHeadersForServer(server),
     },
     baseUrl: server.url,
   })

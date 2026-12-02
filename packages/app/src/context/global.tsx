@@ -1,5 +1,5 @@
 import { createSimpleContext } from "@opencode-ai/ui/context"
-import { batch, createEffect, createMemo, createRoot, onCleanup } from "solid-js"
+import { batch, createEffect, createMemo, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createServerProjects, RECENTLY_CLOSED_DISPLAY_LIMIT, ServerConnection, useServer } from "./server"
 import { pathKey } from "@/utils/path-key"
@@ -9,7 +9,6 @@ import { createServerSyncContext } from "./server-sync"
 import { getOwner } from "solid-js/web"
 import { QueryClient } from "@tanstack/solid-query"
 import type { ServerScope } from "@/utils/server-scope"
-import { authTokenFromCredentials } from "@/utils/server"
 import { recentSessionDirectories } from "./global-sync/session-projects"
 
 export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext({
@@ -95,25 +94,6 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
   },
 })
 
-async function loadLanProjects(conn: ServerConnection.Http) {
-  const headers = conn.http.password
-    ? {
-        authorization: `Basic ${authTokenFromCredentials({
-          username: conn.http.username,
-          password: conn.http.password,
-        })}`,
-      }
-    : undefined
-  const response = await fetch(new URL("/__cockpit/projects", conn.http.url), { headers })
-  if (!response.ok) return
-  const body = (await response.json()) as { directories?: unknown; lastProject?: unknown }
-  if (!Array.isArray(body.directories)) return
-  return {
-    directories: body.directories.filter((item): item is string => typeof item === "string" && !!item),
-    lastProject: typeof body.lastProject === "string" ? body.lastProject : undefined,
-  }
-}
-
 function createServerCtx(
   conn: ServerConnection.Any,
   scope: ServerScope,
@@ -177,46 +157,6 @@ function createServerCtx(
       projects.touch(candidates[candidates.length - 1]!.worktree)
     })
   })
-
-  // The LAN proxy exposes the desktop's open-project list. Web/LAN clients have
-  // no local project store, and the server only knows git projects, so merge the
-  // desktop directories once the server project list is available.
-  let lanProjectsRequested = false
-  let lanProjectsLoaded = false
-  const loadLanProjectsOnce = () => {
-    if (lanProjectsRequested) return
-    if (conn?.type !== "http") return
-    lanProjectsRequested = true
-    void loadLanProjects(conn)
-      .then((state) => {
-        lanProjectsLoaded = true
-        if (!state) return
-        const closed = new Set(projects.recentlyClosed().map((worktree) => pathKey(worktree)))
-        const existing = new Set(projects.list().map((project) => pathKey(project.worktree)))
-        const candidates = state.directories.filter(
-          (directory) => !closed.has(pathKey(directory)) && !existing.has(pathKey(directory)),
-        )
-        if (candidates.length === 0) return
-        batch(() => {
-          // The desktop list is newest-first; open() prepends, so reverse it.
-          for (const directory of candidates.slice().reverse()) projects.open(directory)
-          if (state.lastProject && !closed.has(pathKey(state.lastProject))) projects.touch(state.lastProject)
-        })
-      })
-      .catch(() => {
-        lanProjectsRequested = false
-      })
-  }
-  createEffect(() => {
-    if (!sync.data.ready) return
-    loadLanProjectsOnce()
-  })
-  onCleanup(
-    sdk.event.listen((event) => {
-      if (event.name !== "global" || event.details.type !== "server.connected") return
-      if (!lanProjectsLoaded) loadLanProjectsOnce()
-    }),
-  )
 
   // Headless servers group sessions from non-git directories under the single
   // `global` project, so /project cannot enumerate them. Ask the server for the

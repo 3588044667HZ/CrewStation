@@ -62,8 +62,10 @@ const readShellServer = (storage: Storage) => {
     const value = JSON.parse(storage.getItem(SHELL_SERVER_STORAGE_KEY) ?? "null") as unknown
     if (!value || typeof value !== "object" || !("http" in value)) return
     const server = value as ServerConnection.Http
-    if (server.type !== "http" || !server.http?.url) return
-    return server
+    if (server.type !== "http") return
+    const http = ServerConnection.readHttpBase(server.http)
+    if (!http) return
+    return { ...server, http }
   } catch {
     return
   }
@@ -153,6 +155,14 @@ const getCurrentUrl = () => {
   return location.origin
 }
 
+const authFromURL = (params: URLSearchParams): ServerConnection.Auth | undefined => {
+  const token = params.get("access_token")
+  if (token) return { type: "token", token }
+  const basic = authFromToken(params.get("auth_token"))
+  if (!basic) return
+  return { type: "basic", ...basic }
+}
+
 const getShellServer = (): ServerConnection.Http | undefined => {
   if (typeof location === "undefined") return
   const params = new URLSearchParams(location.search)
@@ -165,13 +175,17 @@ const getShellServer = (): ServerConnection.Http | undefined => {
     return
   }
   const stored = readStoredShellServer()
+  const base = stored?.http.url === url ? stored : undefined
+  const auth = authFromURL(params)
   const server: ServerConnection.Http = {
     type: "http",
-    http: {
-      ...(stored?.http.url === url ? stored.http : {}),
+    ...(base ? { displayName: base.displayName, label: base.label } : {}),
+    authToken: auth?.type === "basic" ? true : base?.authToken,
+    http: ServerConnection.normalizeHttp({
+      ...(base ? base.http : {}),
       url,
-      ...(authFromToken(params.get("auth_token")) ?? {}),
-    },
+      ...(auth ? { auth } : {}),
+    }),
   }
   writeStoredShellServer(server)
   return server
@@ -187,8 +201,9 @@ const getDefaultUrl = () => {
 
 const clearAuthToken = () => {
   const params = new URLSearchParams(location.search)
-  if (!params.has("auth_token")) return
+  if (!params.has("auth_token") && !params.has("access_token")) return
   params.delete("auth_token")
+  params.delete("access_token")
   history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash)
 }
 
@@ -231,14 +246,14 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 if (root instanceof HTMLElement) {
   void loadInitialLocale().then((locale) => {
     const shellServer = getShellServer()
-    const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
+    const auth = authFromURL(new URLSearchParams(location.search))
     clearAuthToken()
     const server: ServerConnection.Http = {
       type: "http",
-      authToken: !!auth,
+      authToken: auth?.type === "basic" ? true : undefined,
       http: {
         url: getCurrentUrl(),
-        ...auth,
+        ...(auth ? { auth } : {}),
       },
     }
     render(

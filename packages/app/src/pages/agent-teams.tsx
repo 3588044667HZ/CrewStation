@@ -7,7 +7,7 @@ import { usePlatform } from "@/context/platform"
 import { useServer } from "@/context/server"
 import { useServerSDK } from "@/context/server-sdk"
 import { SDKProvider } from "@/context/sdk"
-import { authTokenFromCredentials } from "@/utils/server"
+import { authHeadersForServer } from "@/utils/server"
 import {
   agentTeamsViews,
   isAgentTeamsView,
@@ -96,9 +96,7 @@ function AgentTeamsView(props: { sessionID: string; title: () => string | undefi
     if (!http) return undefined
     try {
       const response = await (platform.fetch ?? globalThis.fetch)(`${http.url}/global/health`, {
-        headers: http.password
-          ? { Authorization: `Basic ${authTokenFromCredentials({ username: http.username, password: http.password })}` }
-          : undefined,
+        headers: authHeadersForServer(http),
       })
       if (!response.ok) return undefined
       const data: unknown = await response.json()

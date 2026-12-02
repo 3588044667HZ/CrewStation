@@ -150,7 +150,10 @@ export function resolveServerList(input: {
   stored: StoredServer[]
 }): Array<ServerConnection.Any> {
   const deduped = new Map<ServerConnection.Key, ServerConnection.Any>(
-    input.props?.map((v) => [ServerConnection.key(v), v]) ?? [],
+    input.props?.map((conn) => {
+      const next = { ...conn, http: ServerConnection.normalizeHttp(conn.http) }
+      return [ServerConnection.key(next), next]
+    }) ?? [],
   )
 
   for (const value of input.stored) {
@@ -161,29 +164,67 @@ export function resolveServerList(input: {
             http: { url: value },
           }
         : "http" in value
-          ? value
-          : { type: "http", http: value }
+          ? { ...value, http: ServerConnection.normalizeHttp(value.http) }
+          : { type: "http", http: ServerConnection.normalizeHttp(value) }
     const key = ServerConnection.key(conn)
 
     const existing = deduped.get(key)
-    if (existing)
+    if (existing) {
+      const auth = existing.http.auth ?? conn.http.auth
       deduped.set(key, {
         ...existing,
         ...conn,
-        http: { ...existing.http, ...conn.http },
+        http: { ...conn.http, ...(auth ? { auth } : {}) },
       })
-    else deduped.set(key, conn)
+    } else {
+      deduped.set(key, conn)
+    }
   }
 
   return [...deduped.values()]
 }
 
+export function migrateServerConnections(value: unknown) {
+  if (!isRecord(value) || !Array.isArray(value.list)) return value
+  return {
+    ...value,
+    list: value.list.map((item) => {
+      if (typeof item === "string" || !isRecord(item)) return item
+      if ("http" in item) {
+        if (!isRecord(item.http)) return item
+        const http = ServerConnection.readHttpBase(item.http)
+        return http ? { ...item, http } : item
+      }
+      return ServerConnection.readHttpBase(item) ?? item
+    }),
+  }
+}
+
+function readAuth(value: unknown): ServerConnection.Auth | undefined {
+  if (!isRecord(value)) return
+  if (value.type === "token" && typeof value.token === "string" && value.token)
+    return { type: "token", token: value.token }
+  if (value.type !== "basic" || typeof value.password !== "string" || !value.password) return
+  return {
+    type: "basic",
+    username: typeof value.username === "string" && value.username ? value.username : "opencode",
+    password: value.password,
+  }
+}
+
 export namespace ServerConnection {
   type Base = { displayName?: string; label?: string }
 
+  export type Auth =
+    | { type: "token"; token: string }
+    | { type: "basic"; username: string; password: string }
+
   export type HttpBase = {
     url: string
+    auth?: Auth
+    /** @deprecated Use `auth`; kept for persisted connections and older desktop profiles. */
     username?: string
+    /** @deprecated Use `auth`; kept for persisted connections and older desktop profiles. */
     password?: string
   }
 
@@ -240,6 +281,43 @@ export namespace ServerConnection {
   export const builtin = (conn: Any) => conn.type === "sidecar" && conn.variant === "base"
   export const local = (conn?: Any) =>
     !!conn && (builtin(conn) || (conn.type === "http" && isLocalHost(conn.http.url) === "local"))
+
+  export function authOf(http: HttpBase): Auth | undefined {
+    if (http.auth?.type === "token") return http.auth.token ? http.auth : undefined
+    if (http.auth?.type === "basic") return http.auth.password ? http.auth : undefined
+    if (!http.password) return
+    return { type: "basic", username: http.username || "opencode", password: http.password }
+  }
+
+  export function basicAuth(http: HttpBase) {
+    const auth = authOf(http)
+    return auth?.type === "basic" ? auth : undefined
+  }
+
+  export function authEquals(left?: Auth, right?: Auth) {
+    if (!left || !right) return !left && !right
+    if (left.type === "token") return right.type === "token" && left.token === right.token
+    return right.type === "basic" && left.username === right.username && left.password === right.password
+  }
+
+  export function normalizeHttp(http: HttpBase): HttpBase {
+    const auth = authOf(http)
+    return auth ? { url: http.url, auth } : { url: http.url }
+  }
+
+  export function readHttpBase(value: unknown): HttpBase | undefined {
+    if (!isRecord(value) || typeof value.url !== "string") return
+    const legacy =
+      typeof value.password === "string" && value.password
+        ? {
+            type: "basic" as const,
+            username: typeof value.username === "string" && value.username ? value.username : "opencode",
+            password: value.password,
+          }
+        : undefined
+    const auth = readAuth(value.auth) ?? legacy
+    return auth ? { url: value.url, auth } : { url: value.url }
+  }
 }
 
 export function nextServerAfterRemoval(
@@ -263,7 +341,8 @@ export const { use: useServer, provider: ServerProvider } = createSimpleContext(
     const [store, setStore, _, ready] = persisted(
       {
         ...Persist.global("server", ["server.v3"]),
-        migrate: (value) => migrateCanonicalLocalServerState(value, props.canonicalLocalServer),
+        migrate: (value) =>
+          migrateCanonicalLocalServerState(migrateServerConnections(value), props.canonicalLocalServer),
       },
       createStore({
         list: [] as StoredServer[],
@@ -290,7 +369,11 @@ export const { use: useServer, provider: ServerProvider } = createSimpleContext(
     function add(input: ServerConnection.Http) {
       const url_ = normalizeServerUrl(input.http.url)
       if (!url_) return
-      const conn: ServerConnection.Http = { ...input, authToken: undefined, http: { ...input.http, url: url_ } }
+      const conn: ServerConnection.Http = {
+        ...input,
+        authToken: undefined,
+        http: ServerConnection.normalizeHttp({ ...input.http, url: url_ }),
+      }
       return batch(() => {
         const existing = store.list.findIndex((x) => url(x) === url_)
         if (existing !== -1) {

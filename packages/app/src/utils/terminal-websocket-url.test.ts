@@ -28,8 +28,7 @@ describe("terminalWebSocketURL", () => {
       directory: "/tmp/project",
       cursor: 0,
       sameOrigin: false,
-      username: "opencode",
-      password: "secret",
+      auth: { type: "basic", username: "opencode", password: "secret" },
     })
 
     expect(url.protocol).toBe("ws:")
@@ -47,8 +46,7 @@ describe("terminalWebSocketURL", () => {
       directory: "/tmp/project",
       cursor: 10,
       sameOrigin: true,
-      username: "opencode",
-      password: "secret",
+      auth: { type: "basic", username: "opencode", password: "secret" },
     })
 
     expect(url.protocol).toBe("wss:")
@@ -64,8 +62,7 @@ describe("terminalWebSocketURL", () => {
       directory: "/tmp/project",
       cursor: 10,
       sameOrigin: true,
-      username: "opencode",
-      password: "secret",
+      auth: { type: "basic", username: "opencode", password: "secret" },
       authToken: true,
     })
 
@@ -73,5 +70,31 @@ describe("terminalWebSocketURL", () => {
     expect(url.pathname).toBe("/pty/pty_test/connect")
     expect(url.searchParams.get("directory")).toBe("/tmp/project")
     expect(url.searchParams.get("auth_token")).toBe(btoa("opencode:secret"))
+  })
+
+  test("uses the access token query for bearer credentials even on the same origin", () => {
+    const url = terminalWebSocketURL({
+      url: "http://127.0.0.1:49365",
+      id: "pty_test",
+      directory: "/tmp/project",
+      cursor: 0,
+      sameOrigin: true,
+      auth: { type: "token", token: "loopback-token" },
+    })
+
+    expect(url.searchParams.get("access_token")).toBe("loopback-token")
+    expect(url.searchParams.has("auth_token")).toBe(false)
+  })
+
+  test("omits credentials when the connection has no auth mode", () => {
+    const url = terminalWebSocketURL({
+      url: "http://127.0.0.1:49365",
+      id: "pty_test",
+      directory: "/tmp/project",
+      cursor: 0,
+    })
+
+    expect(url.searchParams.has("auth_token")).toBe(false)
+    expect(url.searchParams.has("access_token")).toBe(false)
   })
 })

@@ -99,9 +99,9 @@ function useServerPreview() {
     if (!looksComplete(value)) return
     const normalized = normalizeServerUrl(value)
     if (!normalized) return
-    const http: ServerConnection.HttpBase = { url: normalized }
-    if (username) http.username = username
-    if (password) http.password = password
+    const http: ServerConnection.HttpBase = password
+      ? { url: normalized, auth: { type: "basic", username: username || DEFAULT_USERNAME, password } }
+      : { url: normalized }
     const result = await checkServerHealth(http)
     setStatus(result.healthy)
   }
@@ -251,13 +251,18 @@ export function useServerManagementController(options: { onSelect?: () => void; 
         return
       }
 
+      const auth = store.addServer.password
+        ? {
+            type: "basic" as const,
+            username: store.addServer.username || DEFAULT_USERNAME,
+            password: store.addServer.password,
+          }
+        : undefined
       const conn: ServerConnection.Http = {
         type: "http",
-        http: { url: normalized },
+        http: { url: normalized, ...(auth ? { auth } : {}) },
       }
       if (store.addServer.name.trim()) conn.displayName = store.addServer.name.trim()
-      if (store.addServer.password) conn.http.password = store.addServer.password
-      if (store.addServer.password && store.addServer.username) conn.http.username = store.addServer.username
       const result = await checkServerHealth(conn.http)
       if (!result.healthy) {
         setStore("addServer", { error: language.t("dialog.server.add.error") })
@@ -284,14 +289,18 @@ export function useServerManagementController(options: { onSelect?: () => void; 
       }
 
       const name = store.editServer.name.trim() || undefined
-      const username = store.editServer.username || undefined
-      const password = store.editServer.password || undefined
+      const auth = store.editServer.password
+        ? {
+            type: "basic" as const,
+            username: store.editServer.username || DEFAULT_USERNAME,
+            password: store.editServer.password,
+          }
+        : undefined
       const existingName = input.original.displayName
       if (
         normalized === input.original.http.url &&
         name === existingName &&
-        username === input.original.http.username &&
-        password === input.original.http.password
+        ServerConnection.authEquals(auth, ServerConnection.authOf(input.original.http))
       ) {
         resetEdit()
         return
@@ -300,7 +309,7 @@ export function useServerManagementController(options: { onSelect?: () => void; 
       const conn: ServerConnection.Http = {
         type: "http",
         displayName: name,
-        http: { url: normalized, username, password },
+        http: { url: normalized, ...(auth ? { auth } : {}) },
       }
       const result = await checkServerHealth(conn.http)
       if (!result.healthy) {
@@ -465,12 +474,13 @@ export function useServerManagementController(options: { onSelect?: () => void; 
 
   const startEdit = (conn: ServerConnection.Http) => {
     resetAdd()
+    const auth = ServerConnection.basicAuth(conn.http)
     setStore("editServer", {
       id: conn.http.url,
       value: conn.http.url,
       name: conn.displayName ?? "",
-      username: conn.http.username ?? "",
-      password: conn.http.password ?? "",
+      username: auth?.username ?? "",
+      password: auth?.password ?? "",
       error: "",
       status: global.servers.health[ServerConnection.key(conn)]?.healthy,
     })

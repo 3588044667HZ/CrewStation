@@ -4,6 +4,7 @@ import { createStore } from "solid-js/store"
 import {
   createServerProjects,
   migrateCanonicalLocalServerState,
+  migrateServerConnections,
   nextServerAfterRemoval,
   resolveServerList,
   ServerConnection,
@@ -31,8 +32,7 @@ describe("resolveServerList", () => {
     expect(list[0]?.type).toBe("http")
     expect(list[0]?.http).toEqual({
       url: "https://server.example.test",
-      username: "opencode",
-      password: "secret",
+      auth: { type: "basic", username: "opencode", password: "secret" },
     })
     expect(list[0]?.type === "http" ? list[0].authToken : false).toBe(true)
     expect(ServerConnection.key(list[0]!) as string).toBe("https://server.example.test")
@@ -54,10 +54,67 @@ describe("resolveServerList", () => {
     expect(list[0]?.type).toBe("http")
     expect(list[0]?.http).toEqual({
       url: "https://server.example.test",
-      username: "opencode",
-      password: "saved",
+      auth: { type: "basic", username: "opencode", password: "saved" },
     })
     expect(list[0]?.type === "http" ? list[0].authToken : true).toBeUndefined()
+  })
+
+  test("lets a token desktop profile override persisted LAN credentials", () => {
+    const list = resolveServerList({
+      stored: [
+        {
+          type: "http",
+          http: {
+            url: "http://127.0.0.1:4096",
+            username: "opencode",
+            password: "saved",
+          },
+        },
+      ],
+      props: [
+        {
+          type: "http",
+          http: {
+            url: "http://127.0.0.1:4096",
+            auth: { type: "token", token: "loopback-token" },
+          },
+        },
+      ],
+    })
+
+    expect(list).toHaveLength(1)
+    expect(list[0]?.http).toEqual({
+      url: "http://127.0.0.1:4096",
+      auth: { type: "token", token: "loopback-token" },
+    })
+  })
+})
+
+describe("migrateServerConnections", () => {
+  test("migrates legacy stored credentials without changing plain URLs", () => {
+    const state = {
+      list: [
+        "https://plain.example.test",
+        { url: "https://legacy.example.test", username: "alice", password: "secret" },
+        {
+          type: "http",
+          authToken: true,
+          http: { url: "https://token.example.test", auth: { type: "token", token: "token" } },
+        },
+      ],
+    }
+
+    expect(migrateServerConnections(state)).toEqual({
+      list: [
+        "https://plain.example.test",
+        { url: "https://legacy.example.test", auth: { type: "basic", username: "alice", password: "secret" } },
+        {
+          type: "http",
+          authToken: true,
+          http: { url: "https://token.example.test", auth: { type: "token", token: "token" } },
+        },
+      ],
+    })
   })
 })
 

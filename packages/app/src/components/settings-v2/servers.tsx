@@ -106,6 +106,7 @@ export const SettingsServersV2: Component = () => {
                 const key = ServerConnection.key(item)
                 const health = () => controller.status()[key]
                 const isDefault = () => controller.defaultKey() === key
+                const auth = () => (item.type === "http" ? ServerConnection.basicAuth(item.http) : undefined)
                 return (
                   <div class="settings-v2-servers-row">
                     <div class="settings-v2-servers-lead">
@@ -128,10 +129,10 @@ export const SettingsServersV2: Component = () => {
                           </Show>
                           <Show when={(health()?.version || health()?.device || health()?.buildTime) && item.type === "http"}> • </Show>
                           <Show
-                            when={item.type === "http" && item.http.username}
+                            when={auth()}
                             fallback={<Show when={item.type === "http"}>{language.t("server.row.noUsername")}</Show>}
                           >
-                            {item.http.username}
+                            {(auth) => auth().username}
                           </Show>
                         </span>
                       </div>

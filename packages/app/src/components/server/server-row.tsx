@@ -11,7 +11,7 @@ import {
   Show,
 } from "solid-js"
 import { useLanguage } from "@/context/language"
-import { type ServerConnection, serverName } from "@/context/server"
+import { ServerConnection, serverName } from "@/context/server"
 import { formatBuildTime, type ServerDevice, type ServerHealth } from "@/utils/server-health"
 
 interface ServerRowProps extends ParentProps {
@@ -31,6 +31,7 @@ export function ServerRow(props: ServerRowProps) {
   let nameRef: HTMLSpanElement | undefined
   let versionRef: HTMLSpanElement | undefined
   const name = createMemo(() => serverName(props.conn))
+  const credentials = createMemo(() => ServerConnection.basicAuth(props.conn.http))
 
   const check = () => {
     const nameTruncated = nameRef ? nameRef.scrollWidth > nameRef.clientWidth : false
@@ -106,17 +107,17 @@ export function ServerRow(props: ServerRowProps) {
               {(badge) => badge()}
             </Show>
           </div>
-          <Show when={props.showCredentials && props.conn.type === "http" && props.conn}>
-            {(conn) => (
+          <Show when={props.showCredentials && props.conn.type === "http" && credentials()}>
+            {(auth) => (
               <div class="flex flex-row gap-3">
                 <span>
-                  {conn().http.username ? (
-                    <span class="text-text-weak">{conn().http.username}</span>
+                  {auth().username ? (
+                    <span class="text-text-weak">{auth().username}</span>
                   ) : (
                     <span class="text-text-weaker">{language.t("server.row.noUsername")}</span>
                   )}
                 </span>
-                {conn().http.password && <span class="text-text-weak">••••••••</span>}
+                <span class="text-text-weak">••••••••</span>
               </div>
             )}
           </Show>
