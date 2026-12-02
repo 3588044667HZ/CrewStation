@@ -2124,7 +2124,7 @@ describe("OPENCODE_CONFIG_CONTENT token substitution", () => {
   )
 })
 
-// parseManagedPlist unit tests — pure function, no OS interaction
+// parseManagedPlist unit tests 鈥?pure function, no OS interaction
 
 test("parseManagedPlist strips MDM metadata keys", async () => {
   const config = ConfigParse.schema(
@@ -2232,3 +2232,76 @@ test("parseManagedPlist handles empty config", async () => {
   )
   expect(config.$schema).toBe("https://opencode.ai/config.json")
 })
+
+it.instance("loads crewstation JSON config file", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* writeConfigEffect(test.directory, {
+      $schema: "https://opencode.ai/config.json",
+      model: "crewstation/model",
+    }, "crewstation.json")
+    const config = yield* Config.use.get()
+    expect(config.model).toBe("crewstation/model")
+  }),
+)
+
+it.instance("prefers crewstation JSONC over crewstation JSON and legacy opencode files", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* writeConfigEffect(test.directory, {
+      $schema: "https://opencode.ai/config.json",
+      model: "legacy/model",
+    })
+    yield* writeConfigEffect(test.directory, {
+      $schema: "https://opencode.ai/config.json",
+      model: "crewstation-json/model",
+    }, "crewstation.json")
+    yield* writeConfigEffect(test.directory, {
+      $schema: "https://opencode.ai/config.json",
+      model: "crewstation-jsonc/model",
+    }, "crewstation.jsonc")
+    const config = yield* Config.use.get()
+    expect(config.model).toBe("crewstation-jsonc/model")
+  }),
+)
+
+it.instance("loads config from .crewstation directory", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* FSUtil.use.writeWithDirs(
+      path.join(test.directory, ".crewstation", "crewstation.json"),
+      JSON.stringify(schemaConfig({ model: "crewstation-dir/model" })),
+    )
+    const config = yield* Config.use.get()
+    expect(config.model).toBe("crewstation-dir/model")
+  }),
+)
+
+it.instance("prefers .crewstation config over .opencode config", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* FSUtil.use.writeWithDirs(
+      path.join(test.directory, ".opencode", "opencode.json"),
+      JSON.stringify(schemaConfig({ model: "legacy-dir/model" })),
+    )
+    yield* FSUtil.use.writeWithDirs(
+      path.join(test.directory, ".crewstation", "crewstation.json"),
+      JSON.stringify(schemaConfig({ model: "crewstation-dir/model" })),
+    )
+    const config = yield* Config.use.get()
+    const directories = yield* Config.use.directories()
+    expect(config.model).toBe("crewstation-dir/model")
+    expect(directories.indexOf(path.join(test.directory, ".crewstation"))).toBeLessThan(
+      directories.indexOf(path.join(test.directory, ".opencode")),
+    )
+  }),
+)
+
+it.effect("loads global crewstation JSON config", () =>
+  withGlobalConfig({ config: { model: "crewstation/global" }, name: "crewstation.json" }, ({ dir }) =>
+    Effect.gen(function* () {
+      const config = yield* Config.use.get().pipe(provideInstanceEffect(dir))
+      expect(config.model).toBe("crewstation/global")
+    }).pipe(Effect.provide(testInstanceStoreLayer), Effect.provide(LayerNode.compile(CrossSpawnSpawner.node))),
+  ),
+)

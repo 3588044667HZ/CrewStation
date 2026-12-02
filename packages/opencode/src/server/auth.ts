@@ -3,6 +3,7 @@ export * as ServerAuth from "./auth"
 import { timingSafeEqual } from "node:crypto"
 import { ConfigService } from "@/effect/config-service"
 import { Flag } from "@crewstation/core/flag/flag"
+import { Identity } from "@crewstation/core/identity"
 import { Config as EffectConfig, Context, Option, Redacted } from "effect"
 
 export type Credentials = {
@@ -16,8 +17,8 @@ export type DecodedCredentials = {
 }
 
 export class Config extends ConfigService.Service<Config>()("@opencode/ServerAuthConfig", {
-  password: EffectConfig.string("OPENCODE_SERVER_PASSWORD").pipe(EffectConfig.option),
-  username: EffectConfig.string("OPENCODE_SERVER_USERNAME").pipe(EffectConfig.withDefault("opencode")),
+  password: Identity.config.string("SERVER_PASSWORD").pipe(EffectConfig.option),
+  username: Identity.config.string("SERVER_USERNAME").pipe(EffectConfig.withDefault("opencode")),
 }) {}
 
 export type Info = Context.Service.Shape<typeof Config>

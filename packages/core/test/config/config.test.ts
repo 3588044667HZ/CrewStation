@@ -795,4 +795,106 @@ describe("Config", () => {
       }),
     ),
   )
+
+  it.live("loads crewstation JSON and JSONC files without legacy files", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Promise.all([
+              fs.writeFile(path.join(tmp.path, "crewstation.json"), JSON.stringify({ $schema: "crewstation-json" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.jsonc"), JSON.stringify({ $schema: "crewstation-jsonc" })),
+            ]),
+          )
+          return yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const documents = (yield* config.entries()).filter((entry) => entry.type === "document")
+
+            expect(documents.map((document) => document.info.$schema)).toEqual([
+              "crewstation-json",
+              "crewstation-jsonc",
+            ])
+          }).pipe(Effect.provide(testLayer(tmp.path)))
+        }),
+      ),
+    ),
+  )
+
+  it.live("prefers crewstation JSON and JSONC files over legacy opencode files", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Promise.all([
+              fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ $schema: "opencode-json" })),
+              fs.writeFile(path.join(tmp.path, "opencode.jsonc"), JSON.stringify({ $schema: "opencode-jsonc" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.json"), JSON.stringify({ $schema: "crewstation-json" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.jsonc"), JSON.stringify({ $schema: "crewstation-jsonc" })),
+            ]),
+          )
+          return yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const entries = yield* config.entries()
+            const documents = entries.filter((entry) => entry.type === "document")
+
+            expect(documents.map((document) => document.info.$schema)).toEqual([
+              "opencode-json",
+              "opencode-jsonc",
+              "crewstation-json",
+              "crewstation-jsonc",
+            ])
+            expect(Config.latest(entries, "$schema")).toBe("crewstation-jsonc")
+          }).pipe(Effect.provide(testLayer(tmp.path)))
+        }),
+      ),
+    ),
+  )
+
+  it.live("loads .crewstation directories and prefers them over .opencode", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Promise.all([
+              fs.mkdir(path.join(tmp.path, ".opencode"), { recursive: true }),
+              fs.mkdir(path.join(tmp.path, ".crewstation"), { recursive: true }),
+            ]),
+          )
+          yield* Effect.promise(() =>
+            Promise.all([
+              fs.writeFile(
+                path.join(tmp.path, ".opencode", "opencode.json"),
+                JSON.stringify({ $schema: "opencode-dot" }),
+              ),
+              fs.writeFile(
+                path.join(tmp.path, ".crewstation", "crewstation.json"),
+                JSON.stringify({ $schema: "crewstation-dot" }),
+              ),
+            ]),
+          )
+          return yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const entries = yield* config.entries()
+            const documents = entries.filter((entry) => entry.type === "document")
+
+            expect(documents.map((document) => document.info.$schema)).toEqual(["opencode-dot", "crewstation-dot"])
+            expect(entries.filter((entry) => entry.type === "directory").map((entry) => entry.path)).toEqual([
+              AbsolutePath.make(path.join(tmp.path, "global")),
+              AbsolutePath.make(path.join(tmp.path, ".opencode")),
+              AbsolutePath.make(path.join(tmp.path, ".crewstation")),
+            ])
+          }).pipe(Effect.provide(testLayer(tmp.path)))
+        }),
+      ),
+    ),
+  )
 })

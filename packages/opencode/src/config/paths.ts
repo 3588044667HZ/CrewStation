@@ -3,6 +3,7 @@ export * as ConfigPaths from "./paths"
 import path from "path"
 import { Flag } from "@crewstation/core/flag/flag"
 import { Global } from "@crewstation/core/global"
+import { Identity } from "@crewstation/core/identity"
 import { unique } from "remeda"
 import * as Effect from "effect/Effect"
 import { FSUtil } from "@crewstation/core/fs-util"
@@ -13,8 +14,9 @@ export const files = Effect.fn("ConfigPaths.projectFiles")(function* (
   worktree?: string,
 ) {
   const afs = yield* FSUtil.Service
+  const targets = name === "opencode" ? Identity.configSearchFiles : [`${name}.jsonc`, `${name}.json`]
   return (yield* afs.up({
-    targets: [`${name}.jsonc`, `${name}.json`],
+    targets,
     start: directory,
     stop: worktree,
   })).toReversed()
@@ -26,13 +28,13 @@ export const directories = Effect.fn("ConfigPaths.directories")(function* (direc
     Global.Path.config,
     ...(!Flag.OPENCODE_DISABLE_PROJECT_CONFIG
       ? yield* afs.up({
-          targets: [".opencode"],
+          targets: Identity.configDirectories,
           start: directory,
           stop: worktree,
         })
       : []),
     ...(yield* afs.up({
-      targets: [".opencode"],
+      targets: Identity.configDirectories,
       start: Global.Path.home,
       stop: Global.Path.home,
     })),

@@ -371,4 +371,45 @@ describe("RuntimeFlags", () => {
       expect(flags.disableClaudeCodeSkills).toBe(true)
     }),
   )
+
+  it.effect("reads CREWSTATION flags when legacy variables are absent", () =>
+    Effect.gen(function* () {
+      const flags = yield* readFlags.pipe(
+        Effect.provide(
+          fromConfig({
+            CREWSTATION_PURE: "true",
+            CREWSTATION_CLIENT: "desktop",
+            CREWSTATION_EXPERIMENTAL: "true",
+            CREWSTATION_EXPERIMENTAL_OUTPUT_TOKEN_MAX: "2048",
+          }),
+        ),
+      )
+
+      expect(flags.pure).toBe(true)
+      expect(flags.client).toBe("desktop")
+      expect(flags.experimentalIconDiscovery).toBe(true)
+      expect(flags.outputTokenMax).toBe(2048)
+    }),
+  )
+
+  it.effect("prefers CREWSTATION flags over OPENCODE flags", () =>
+    Effect.gen(function* () {
+      const flags = yield* readFlags.pipe(
+        Effect.provide(
+          fromConfig({
+            CREWSTATION_PURE: "false",
+            OPENCODE_PURE: "true",
+            CREWSTATION_CLIENT: "crewstation",
+            OPENCODE_CLIENT: "opencode",
+            CREWSTATION_EXPERIMENTAL: "false",
+            OPENCODE_EXPERIMENTAL: "true",
+          }),
+        ),
+      )
+
+      expect(flags.pure).toBe(false)
+      expect(flags.client).toBe("crewstation")
+      expect(flags.experimentalIconDiscovery).toBe(false)
+    }),
+  )
 })

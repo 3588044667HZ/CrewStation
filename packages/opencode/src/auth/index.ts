@@ -3,6 +3,7 @@ import path from "path"
 import { Effect, Layer, Record, Result, Schema, Context } from "effect"
 import { NonNegativeInt } from "@crewstation/core/schema"
 import { Global } from "@crewstation/core/global"
+import { Identity } from "@crewstation/core/identity"
 import { FSUtil } from "@crewstation/core/fs-util"
 import { Identifier } from "@/id/id"
 
@@ -102,9 +103,10 @@ const layer = Layer.effect(
     const decode = Schema.decodeUnknownOption(Info)
 
     const all = Effect.fn("Auth.all")(function* () {
-      if (process.env.OPENCODE_AUTH_CONTENT) {
+      const content = Identity.env("AUTH_CONTENT")
+      if (content) {
         try {
-          return JSON.parse(process.env.OPENCODE_AUTH_CONTENT)
+          return JSON.parse(content)
         } catch (err) {}
       }
 

@@ -1,69 +1,70 @@
 import { Config, ConfigProvider, Context, Effect, Layer, Option } from "effect"
 import { ConfigService } from "@/effect/config-service"
+import { Identity } from "@crewstation/core/identity"
 
-const bool = (name: string) => Config.boolean(name).pipe(Config.withDefault(false))
+const bool = (name: string) => Identity.config.boolean(name).pipe(Config.withDefault(false))
 const positiveInteger = (name: string) =>
-  Config.number(name).pipe(
+  Identity.config.number(name).pipe(
     Config.map((value) => (Number.isInteger(value) && value > 0 ? value : undefined)),
     Config.orElse(() => Config.succeed(undefined)),
   )
-const experimental = bool("OPENCODE_EXPERIMENTAL")
+const experimental = bool("EXPERIMENTAL")
 const enabledByExperimental = (name: string) =>
-  Config.all({ experimental, enabled: Config.boolean(name).pipe(Config.option) }).pipe(
+  Config.all({ experimental, enabled: Identity.config.boolean(name).pipe(Config.option) }).pipe(
     Config.map((flags) => Option.getOrElse(flags.enabled, () => flags.experimental)),
   )
 
 export class Service extends ConfigService.Service<Service>()("@opencode/RuntimeFlags", {
-  autoShare: bool("OPENCODE_AUTO_SHARE"),
-  pure: bool("OPENCODE_PURE"),
-  disableDefaultPlugins: bool("OPENCODE_DISABLE_DEFAULT_PLUGINS"),
-  disableEmbeddedWebUi: bool("OPENCODE_DISABLE_EMBEDDED_WEB_UI"),
-  disableExternalSkills: bool("OPENCODE_DISABLE_EXTERNAL_SKILLS"),
-  disableLspDownload: bool("OPENCODE_DISABLE_LSP_DOWNLOAD"),
+  autoShare: bool("AUTO_SHARE"),
+  pure: bool("PURE"),
+  disableDefaultPlugins: bool("DISABLE_DEFAULT_PLUGINS"),
+  disableEmbeddedWebUi: bool("DISABLE_EMBEDDED_WEB_UI"),
+  disableExternalSkills: bool("DISABLE_EXTERNAL_SKILLS"),
+  disableLspDownload: bool("DISABLE_LSP_DOWNLOAD"),
   disableClaudeCodePrompt: Config.all({
-    broad: bool("OPENCODE_DISABLE_CLAUDE_CODE"),
-    direct: bool("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"),
+    broad: bool("DISABLE_CLAUDE_CODE"),
+    direct: bool("DISABLE_CLAUDE_CODE_PROMPT"),
   }).pipe(Config.map((flags) => flags.broad || flags.direct)),
   disableClaudeCodeSkills: Config.all({
-    broad: bool("OPENCODE_DISABLE_CLAUDE_CODE"),
-    direct: bool("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS"),
+    broad: bool("DISABLE_CLAUDE_CODE"),
+    direct: bool("DISABLE_CLAUDE_CODE_SKILLS"),
   }).pipe(Config.map((flags) => flags.broad || flags.direct)),
   enableExa: Config.all({
     experimental,
-    enabled: bool("OPENCODE_ENABLE_EXA"),
-    legacy: bool("OPENCODE_EXPERIMENTAL_EXA"),
+    enabled: bool("ENABLE_EXA"),
+    legacy: bool("EXPERIMENTAL_EXA"),
   }).pipe(Config.map((flags) => flags.experimental || flags.enabled || flags.legacy)),
   enableParallel: Config.all({
-    enabled: bool("OPENCODE_ENABLE_PARALLEL"),
-    legacy: bool("OPENCODE_EXPERIMENTAL_PARALLEL"),
+    enabled: bool("ENABLE_PARALLEL"),
+    legacy: bool("EXPERIMENTAL_PARALLEL"),
   }).pipe(Config.map((flags) => flags.enabled || flags.legacy)),
-  enableExperimentalModels: bool("OPENCODE_ENABLE_EXPERIMENTAL_MODELS"),
-  enableQuestionTool: bool("OPENCODE_ENABLE_QUESTION_TOOL"),
-  experimentalReferences: enabledByExperimental("OPENCODE_EXPERIMENTAL_REFERENCES"),
-  experimentalBackgroundSubagents: enabledByExperimental("OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS"),
-  experimentalAgentTeams: enabledByExperimental("OPENCODE_EXPERIMENTAL_AGENT_TEAMS"),
-  experimentalLspTy: bool("OPENCODE_EXPERIMENTAL_LSP_TY"),
-  experimentalLspTool: enabledByExperimental("OPENCODE_EXPERIMENTAL_LSP_TOOL"),
-  experimentalOxfmt: enabledByExperimental("OPENCODE_EXPERIMENTAL_OXFMT"),
-  experimentalPlanMode: enabledByExperimental("OPENCODE_EXPERIMENTAL_PLAN_MODE"),
-  experimentalCodeMode: enabledByExperimental("OPENCODE_EXPERIMENTAL_CODE_MODE"),
-  experimentalEventSystem: enabledByExperimental("OPENCODE_EXPERIMENTAL_EVENT_SYSTEM"),
-  experimentalWorkspaces: enabledByExperimental("OPENCODE_EXPERIMENTAL_WORKSPACES"),
-  experimentalIconDiscovery: enabledByExperimental("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY"),
-  outputTokenMax: positiveInteger("OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"),
-  bashDefaultTimeoutMs: positiveInteger("OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS"),
-  teamWatchdogIntervalMs: positiveInteger("OPENCODE_EXPERIMENTAL_TEAM_WATCHDOG_INTERVAL_MS").pipe(
+  enableExperimentalModels: bool("ENABLE_EXPERIMENTAL_MODELS"),
+  enableQuestionTool: bool("ENABLE_QUESTION_TOOL"),
+  experimentalReferences: enabledByExperimental("EXPERIMENTAL_REFERENCES"),
+  experimentalBackgroundSubagents: enabledByExperimental("EXPERIMENTAL_BACKGROUND_SUBAGENTS"),
+  experimentalAgentTeams: enabledByExperimental("EXPERIMENTAL_AGENT_TEAMS"),
+  experimentalLspTy: bool("EXPERIMENTAL_LSP_TY"),
+  experimentalLspTool: enabledByExperimental("EXPERIMENTAL_LSP_TOOL"),
+  experimentalOxfmt: enabledByExperimental("EXPERIMENTAL_OXFMT"),
+  experimentalPlanMode: enabledByExperimental("EXPERIMENTAL_PLAN_MODE"),
+  experimentalCodeMode: enabledByExperimental("EXPERIMENTAL_CODE_MODE"),
+  experimentalEventSystem: enabledByExperimental("EXPERIMENTAL_EVENT_SYSTEM"),
+  experimentalWorkspaces: enabledByExperimental("EXPERIMENTAL_WORKSPACES"),
+  experimentalIconDiscovery: enabledByExperimental("EXPERIMENTAL_ICON_DISCOVERY"),
+  outputTokenMax: positiveInteger("EXPERIMENTAL_OUTPUT_TOKEN_MAX"),
+  bashDefaultTimeoutMs: positiveInteger("EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS"),
+  teamWatchdogIntervalMs: positiveInteger("EXPERIMENTAL_TEAM_WATCHDOG_INTERVAL_MS").pipe(
     Config.map((value) => value ?? 60_000),
   ),
-  teamWatchdogPermissionMs: positiveInteger("OPENCODE_EXPERIMENTAL_TEAM_WATCHDOG_PERMISSION_MS").pipe(
+  teamWatchdogPermissionMs: positiveInteger("EXPERIMENTAL_TEAM_WATCHDOG_PERMISSION_MS").pipe(
     Config.map((value) => value ?? 300_000),
   ),
-  teamWatchdogInactiveMs: positiveInteger("OPENCODE_EXPERIMENTAL_TEAM_WATCHDOG_INACTIVE_MS").pipe(
+  teamWatchdogInactiveMs: positiveInteger("EXPERIMENTAL_TEAM_WATCHDOG_INACTIVE_MS").pipe(
     Config.map((value) => value ?? 600_000),
   ),
-  experimentalNativeLlm: bool("OPENCODE_EXPERIMENTAL_NATIVE_LLM"),
-  experimentalWebSockets: bool("OPENCODE_EXPERIMENTAL_WEBSOCKETS"),
-  client: Config.string("OPENCODE_CLIENT").pipe(Config.withDefault("cli")),
+  experimentalNativeLlm: bool("EXPERIMENTAL_NATIVE_LLM"),
+  experimentalWebSockets: bool("EXPERIMENTAL_WEBSOCKETS"),
+  client: Identity.config.string("CLIENT").pipe(Config.withDefault("cli")),
 }) {}
 
 export type Info = Context.Service.Shape<typeof Service>

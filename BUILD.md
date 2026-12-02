@@ -160,3 +160,4 @@
 | 2026-12-02 15:43 | 261202-1543-e7f11b9-dirty | e7f11b9 | test(e2e): migrate fixtures to V1; docs: document the server-owned LAN boundary; docs: scope dual listeners to the embedded server; fix(build): embed the Web UI in the desktop sidecar | 261202-1543-e7f11b9-dirty | 261202-1543-e7f11b9-dirty |
 | 2026-12-02 17:07 | crewstation-brand-phase1-manual | - | feat(brand): rename user-facing product surfaces to CrewStation; keep technical identifiers unchanged | 未构建 | 未构建 |
 | 2026-12-02 18:39 | 261202-1839-26e6b1d-dirty | 26e6b1d | feat(script): build:server 构建 standalone server（嵌入 Web UI）+ Windows 启动器；输出 dist-server | 261202-1839-26e6b1d-dirty | - |
+| 2026-12-02 19:11 | crewstation-slice-c1-manual | - | feat(config): add CREWSTATION env/config compatibility readers with OPENCODE fallbacks | not built | not built |

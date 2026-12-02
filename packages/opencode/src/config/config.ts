@@ -8,6 +8,7 @@ import { mergeDeep } from "remeda"
 import { Global } from "@crewstation/core/global"
 import fsNode from "fs/promises"
 import { Flag } from "@crewstation/core/flag/flag"
+import { Identity } from "@crewstation/core/identity"
 import { Auth } from "../auth"
 import { Env } from "../env"
 import { applyEdits, modify } from "jsonc-parser"
@@ -138,13 +139,36 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Co
 export const use = serviceUse(Service)
 
 function globalConfigFile() {
-  const candidates = ["opencode.jsonc", "opencode.json", "config.json"].map((file) =>
+  const candidates = [...Identity.configSearchFiles, "config.json"].map((file) =>
     path.join(Global.Path.config, file),
   )
   for (const file of candidates) {
     if (existsSync(file)) return file
   }
-  return candidates[0]
+  return path.join(Global.Path.config, "opencode.jsonc")
+}
+
+// Directories are discovered new-first so `.crewstation` is visible first, but
+// config merging is last-wins. Keep legacy `.opencode` before `.crewstation` at
+// the same level so the new directory always takes precedence.
+function configDirectoryMergeOrder(directories: string[]) {
+  const result: string[] = []
+  for (let i = 0; i < directories.length; i++) {
+    const dir = directories[i]
+    const next = directories[i + 1]
+    if (
+      path.basename(dir) === ".crewstation" &&
+      next !== undefined &&
+      path.basename(next) === ".opencode" &&
+      path.dirname(dir) === path.dirname(next)
+    ) {
+      result.push(next, dir)
+      i += 1
+      continue
+    }
+    result.push(dir)
+  }
+  return result
 }
 
 function patchJsonc(input: string, patch: unknown, path: string[] = []): string {
@@ -270,8 +294,9 @@ const layer = Layer.effect(
         }
       }
       result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, "config.json"), env))
-      result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, "opencode.json"), env))
-      result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, "opencode.jsonc"), env))
+      for (const file of Identity.configFiles) {
+        result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, file), env))
+      }
 
       const legacy = path.join(Global.Path.config, "config")
       if (existsSync(legacy)) {
@@ -435,9 +460,9 @@ const layer = Layer.effect(
 
         const deps: Fiber.Fiber<void>[] = []
 
-        for (const dir of directories) {
-          if (dir.endsWith(".opencode") || dir === Flag.OPENCODE_CONFIG_DIR) {
-            for (const file of ["opencode.json", "opencode.jsonc"]) {
+        for (const dir of configDirectoryMergeOrder(directories)) {
+          if (Identity.isConfigDirectory(path.basename(dir)) || dir === Flag.OPENCODE_CONFIG_DIR) {
+            for (const file of Identity.configFiles) {
               const source = path.join(dir, file)
               yield* Effect.logDebug(`loading config from ${source}`)
               yield* merge(source, yield* loadFile(source, authEnv))
@@ -447,28 +472,33 @@ const layer = Layer.effect(
             }
           }
 
-          yield* ensureGitignore(dir).pipe(Effect.orDie)
+          // Keep dependency installation out of the new `.crewstation` directory
+          // during the compatibility window; config and local plugin files are
+          // still read from it.
+          if (path.basename(dir) !== ".crewstation") {
+            yield* ensureGitignore(dir).pipe(Effect.orDie)
 
-          const dep = yield* npmSvc
-            .install(dir, {
-              add: [
-                {
-                  name: "@opencode-ai/plugin",
-                  version: InstallationLocal ? undefined : InstallationVersion,
-                },
-              ],
-            })
-            .pipe(
-              Effect.exit,
-              Effect.tap((exit) =>
-                Exit.isFailure(exit)
-                  ? Effect.logWarning("background dependency install failed", { dir, error: String(exit.cause) })
-                  : Effect.void,
-              ),
-              Effect.asVoid,
-              Effect.forkDetach,
-            )
-          deps.push(dep)
+            const dep = yield* npmSvc
+              .install(dir, {
+                add: [
+                  {
+                    name: "@opencode-ai/plugin",
+                    version: InstallationLocal ? undefined : InstallationVersion,
+                  },
+                ],
+              })
+              .pipe(
+                Effect.exit,
+                Effect.tap((exit) =>
+                  Exit.isFailure(exit)
+                    ? Effect.logWarning("background dependency install failed", { dir, error: String(exit.cause) })
+                    : Effect.void,
+                ),
+                Effect.asVoid,
+                Effect.forkDetach,
+              )
+            deps.push(dep)
+          }
 
           result.command = mergeDeep(result.command ?? {}, yield* Effect.promise(() => ConfigCommand.load(dir)))
           result.agent = mergeDeep(result.agent ?? {}, yield* Effect.promise(() => ConfigAgent.load(dir)))
@@ -479,9 +509,9 @@ const layer = Layer.effect(
           yield* mergePluginOrigins(dir, list)
         }
 
-        if (process.env.OPENCODE_CONFIG_CONTENT) {
+        if (Identity.env("CONFIG_CONTENT")) {
           const source = "OPENCODE_CONFIG_CONTENT"
-          const next = yield* loadConfig(process.env.OPENCODE_CONFIG_CONTENT, {
+          const next = yield* loadConfig(Identity.env("CONFIG_CONTENT")!, {
             dir: ctx.directory,
             source,
           })
@@ -529,7 +559,7 @@ const layer = Layer.effect(
 
         const managedDir = ConfigManaged.managedConfigDir()
         if (existsSync(managedDir)) {
-          for (const file of ["opencode.json", "opencode.jsonc"]) {
+          for (const file of Identity.configFiles) {
             const source = path.join(managedDir, file)
             yield* merge(source, yield* loadFile(source), "global")
           }

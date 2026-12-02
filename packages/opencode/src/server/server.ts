@@ -8,6 +8,7 @@ import { OpenApi } from "effect/unstable/httpapi"
 import { createServer } from "node:http"
 import { randomBytes } from "node:crypto"
 import { InstallationBuild, InstallationBuildTime } from "@crewstation/core/installation/version"
+import { Identity } from "@crewstation/core/identity"
 import { MDNS } from "./mdns"
 import { HttpApiApp } from "./routes/instance/httpapi/server"
 import { disposeMiddleware } from "./routes/instance/httpapi/lifecycle"
@@ -183,7 +184,7 @@ function generateToken() {
 let processToken: string | undefined
 
 function internalToken() {
-  processToken ??= process.env.OPENCODE_SERVER_TOKEN ?? generateToken()
+  processToken ??= Identity.env("SERVER_TOKEN") ?? generateToken()
   return processToken
 }
 
@@ -387,11 +388,11 @@ function statusFor(current: Embedded): ListenerControl.Status {
 }
 
 function lanFromEnv(): ListenerControl.StartLanInput | undefined {
-  const value = process.env.OPENCODE_SERVER_LAN
+  const value = Identity.env("SERVER_LAN")
   if (value !== "1" && value?.toLowerCase() !== "true") return undefined
   return {
-    password: process.env.OPENCODE_SERVER_LAN_PASSWORD ?? process.env.OPENCODE_SERVER_PASSWORD,
-    username: process.env.OPENCODE_SERVER_USERNAME,
+    password: Identity.env("SERVER_LAN_PASSWORD") ?? Identity.env("SERVER_PASSWORD"),
+    username: Identity.env("SERVER_USERNAME"),
   }
 }
 
@@ -399,7 +400,7 @@ function lanFromEnv(): ListenerControl.StartLanInput | undefined {
 // tests and development sidecars can avoid a fixed-port collision with another
 // local server; it is not a public CLI/config option.
 function lanPort() {
-  const value = Number(process.env.OPENCODE_SERVER_LAN_PORT)
+  const value = Number(Identity.env("SERVER_LAN_PORT"))
   return Number.isInteger(value) && value >= 0 && value <= 65_535 ? value : 4096
 }
 
@@ -414,8 +415,8 @@ function errorMessage(error: unknown) {
 }
 
 const startLanFor = Effect.fn("Server.startLan")(function* (current: Embedded, input: ListenerControl.StartLanInput) {
-  const username = input.username ?? process.env.OPENCODE_SERVER_USERNAME ?? "opencode"
-  const password = input.password ?? process.env.OPENCODE_SERVER_LAN_PASSWORD ?? process.env.OPENCODE_SERVER_PASSWORD
+  const username = input.username ?? Identity.env("SERVER_USERNAME") ?? "opencode"
+  const password = input.password ?? Identity.env("SERVER_LAN_PASSWORD") ?? Identity.env("SERVER_PASSWORD")
   if (!password) {
     current.lanError = "LAN password is required"
     return yield* new ListenerControl.LanStartError({ message: current.lanError })
