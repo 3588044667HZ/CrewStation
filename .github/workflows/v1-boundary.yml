@@ -1,0 +1,16 @@
+name: v1-boundary
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: Check V1 runtime boundary
+        run: bun run check:v1-boundary

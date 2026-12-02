@@ -4,6 +4,7 @@ import { readdir } from "node:fs/promises"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dir, "..")
+// TUI is intentionally excluded until its V2 data layer and project-copy flow are migrated.
 const scanRoots = ["packages/app/src", "packages/session-ui/src", "packages/opencode/src"]
 const ignoredDirectories = new Set([
   "node_modules",
