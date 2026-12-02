@@ -2,19 +2,19 @@ import { describe, expect } from "bun:test"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { Effect, Layer, Schema } from "effect"
-import { Config } from "@opencode-ai/core/config"
-import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
-import { EventV2 } from "@opencode-ai/core/event"
-import { Location } from "@opencode-ai/core/location"
-import { Mcp } from "@opencode-ai/core/mcp/index"
-import { McpTools } from "@opencode-ai/core/mcp/tool"
-import { AgentV2 } from "@opencode-ai/core/agent"
-import { SessionMessage } from "@opencode-ai/core/session/message"
-import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Tool } from "@opencode-ai/core/tool/tool"
-import { ToolOutput } from "@opencode-ai/llm"
-import { McpAuth } from "@opencode-ai/core/mcp/auth"
-import { AbsolutePath } from "@opencode-ai/core/schema"
+import { Config } from "@crewstation/core/config"
+import { AppNodeBuilder } from "@crewstation/core/effect/app-node-builder"
+import { EventV2 } from "@crewstation/core/event"
+import { Location } from "@crewstation/core/location"
+import { Mcp } from "@crewstation/core/mcp/index"
+import { McpTools } from "@crewstation/core/mcp/tool"
+import { AgentV2 } from "@crewstation/core/agent"
+import { SessionMessage } from "@crewstation/core/session/message"
+import { SessionSchema } from "@crewstation/core/session/schema"
+import { Tool } from "@crewstation/core/tool/tool"
+import { ToolOutput } from "@crewstation/llm"
+import { McpAuth } from "@crewstation/core/mcp/auth"
+import { AbsolutePath } from "@crewstation/core/schema"
 import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 
@@ -94,7 +94,7 @@ describe("Mcp service", () => {
           Effect.sync(() => {
             actions.push(input.action)
           }),
-      } as unknown as import("@opencode-ai/core/permission").PermissionV2.Interface
+      } as unknown as import("@crewstation/core/permission").PermissionV2.Interface
       const tool = McpTools.createTool("fixture_echo", mcpTool, permission)
       const definition = Tool.definition("fixture_echo", tool)
       expect(definition.inputSchema).toMatchObject({ type: "object" })

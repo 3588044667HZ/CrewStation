@@ -2,7 +2,7 @@ import { createHash } from "crypto"
 import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { BackupChunk } from "@opencode-ai/core/backup/chunk"
+import { BackupChunk } from "@crewstation/core/backup/chunk"
 import { tmpdir } from "../fixture/tmpdir"
 
 describe("backup chunks", () => {

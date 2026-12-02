@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
-import { Splash } from "@opencode-ai/ui/logo"
+import { Splash } from "@crewstation/ui/logo"
 import { For, Show, createEffect, createMemo, createResource, onCleanup } from "solid-js"
 import { BlackboardPanel, PeerInboxPanel, TeamPanel } from "@/components/agent-teams-panels"
 import { useLanguage } from "@/context/language"

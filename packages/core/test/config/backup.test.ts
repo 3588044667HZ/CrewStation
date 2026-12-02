@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { Config } from "@opencode-ai/core/config"
-import { ConfigMigrateV1 } from "@opencode-ai/core/v1/config/migrate"
-import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
+import { Config } from "@crewstation/core/config"
+import { ConfigMigrateV1 } from "@crewstation/core/v1/config/migrate"
+import { ConfigV1 } from "@crewstation/core/v1/config/config"
 
 const backup = {
   enabled: true,

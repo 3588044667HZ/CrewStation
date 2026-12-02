@@ -1,6 +1,6 @@
 import { createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createSimpleContext } from "@opencode-ai/ui/context"
+import { createSimpleContext } from "@crewstation/ui/context"
 import { playSoundById } from "@/utils/sound"
 import { showToast } from "@/utils/toast"
 import { useLanguage } from "./language"

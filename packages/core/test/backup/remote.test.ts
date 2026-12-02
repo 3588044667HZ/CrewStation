@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { Duration, Effect } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/unstable/http"
-import { BackupChunk } from "@opencode-ai/core/backup/chunk"
-import { BackupManifest } from "@opencode-ai/core/backup/manifest"
-import { BackupRemote } from "@opencode-ai/core/backup/remote"
-import { BackupSettings } from "@opencode-ai/core/backup/settings"
+import { BackupChunk } from "@crewstation/core/backup/chunk"
+import { BackupManifest } from "@crewstation/core/backup/manifest"
+import { BackupRemote } from "@crewstation/core/backup/remote"
+import { BackupSettings } from "@crewstation/core/backup/settings"
 import { startFakeServer } from "./fake-server"
 
 function connection(server: string, token = "test-token"): BackupSettings.Connection {

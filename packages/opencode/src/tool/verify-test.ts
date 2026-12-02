@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { NonNegativeInt } from "@opencode-ai/core/schema"
+import { NonNegativeInt } from "@crewstation/core/schema"
 import * as Tool from "./tool"
 import { Semantic } from "@/semantic/manager"
 import { renderVerifyTest } from "@/semantic/render"

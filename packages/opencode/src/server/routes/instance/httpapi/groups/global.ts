@@ -1,13 +1,13 @@
-import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
-import { EventV2 } from "@opencode-ai/core/event"
+import { ConfigV1 } from "@crewstation/core/v1/config/config"
+import { EventV2 } from "@crewstation/core/event"
 import { EventManifest } from "@/event-manifest"
 import { InstanceDisposed } from "@/server/event"
-import "@opencode-ai/core/account"
+import "@crewstation/core/account"
 import "@/server/event"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import semver from "semver"
-import { Device } from "@opencode-ai/server/device"
+import { Device } from "@crewstation/server/device"
 import { described } from "./metadata"
 
 const GlobalHealth = Schema.Struct({

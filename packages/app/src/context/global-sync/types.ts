@@ -14,7 +14,7 @@ import type {
   VcsInfo,
 } from "@opencode-ai/sdk/v2/client"
 import type { FileDiffInfo } from "@/utils/file-diff"
-import { NormalizedProviderListResponse } from "@opencode-ai/session-ui/context"
+import { NormalizedProviderListResponse } from "@crewstation/session-ui/context"
 import type { SessionMessageInfo } from "@/utils/session-message-types"
 import type { Accessor } from "solid-js"
 import type { SetStoreFunction, Store } from "solid-js/store"

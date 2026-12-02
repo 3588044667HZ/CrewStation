@@ -2,7 +2,7 @@ export * as ServerAuth from "./auth"
 
 import { timingSafeEqual } from "node:crypto"
 import { ConfigService } from "@/effect/config-service"
-import { Flag } from "@opencode-ai/core/flag/flag"
+import { Flag } from "@crewstation/core/flag/flag"
 import { Config as EffectConfig, Context, Option, Redacted } from "effect"
 
 export type Credentials = {

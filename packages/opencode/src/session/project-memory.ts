@@ -1,6 +1,6 @@
 import path from "node:path"
 import { Effect } from "effect"
-import { FSUtil } from "@opencode-ai/core/fs-util"
+import { FSUtil } from "@crewstation/core/fs-util"
 
 type Command = { label: string; command: string }
 

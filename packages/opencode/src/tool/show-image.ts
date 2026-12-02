@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import path from "path"
-import { FSUtil } from "@opencode-ai/core/fs-util"
+import { FSUtil } from "@crewstation/core/fs-util"
 import { InstanceState } from "@/effect/instance-state"
 import { isImageAttachment, sniffAttachmentMime } from "@/util/media"
 import { assertExternalDirectoryEffect } from "./external-directory"

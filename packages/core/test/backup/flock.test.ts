@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { Flock } from "@opencode-ai/core/util/flock"
-import { Hash } from "@opencode-ai/core/util/hash"
+import { Flock } from "@crewstation/core/util/flock"
+import { Hash } from "@crewstation/core/util/hash"
 import { tmpdir } from "../fixture/tmpdir"
 
 describe("backup flock", () => {

@@ -1,6 +1,6 @@
 import { ListenerAuth } from "@/server/listener-auth"
 import { ServerAuth } from "@/server/auth"
-import { ServerAuth as ServerTokenAuth } from "@opencode-ai/server/auth"
+import { ServerAuth as ServerTokenAuth } from "@crewstation/server/auth"
 import { timingSafeEqual } from "node:crypto"
 import { Effect, Encoding, Layer, Redacted } from "effect"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"

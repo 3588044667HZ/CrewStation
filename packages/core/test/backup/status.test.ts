@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { BackupSettings } from "@opencode-ai/core/backup/settings"
-import { BackupStatus } from "@opencode-ai/core/backup/status"
+import { BackupSettings } from "@crewstation/core/backup/settings"
+import { BackupStatus } from "@crewstation/core/backup/status"
 import { tmpdir } from "../fixture/tmpdir"
 
 describe("backup status", () => {

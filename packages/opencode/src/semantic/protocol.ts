@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { NonNegativeInt, optional } from "@opencode-ai/schema/schema"
+import { NonNegativeInt, optional } from "@crewstation/schema/schema"
 
 export const Views = ["entry", "sequential", "continue", "definition"] as const
 export type View = (typeof Views)[number]

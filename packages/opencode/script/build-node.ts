@@ -2,7 +2,7 @@
 
 import { $ } from "bun"
 import { rm } from "node:fs/promises"
-import { Script } from "@opencode-ai/script"
+import { Script } from "@crewstation/script"
 import path from "path"
 import { fileURLToPath } from "url"
 import pkg from "../package.json"

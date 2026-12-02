@@ -1,8 +1,8 @@
 import { useFile } from "@/context/file"
 import { encodeFilePath } from "@/context/file/path"
-import { Collapsible } from "@opencode-ai/ui/collapsible"
-import { FileIcon } from "@opencode-ai/ui/file-icon"
-import { Icon } from "@opencode-ai/ui/icon"
+import { Collapsible } from "@crewstation/ui/collapsible"
+import { FileIcon } from "@crewstation/ui/file-icon"
+import { Icon } from "@crewstation/ui/icon"
 import {
   createEffect,
   createMemo,

@@ -1,4 +1,4 @@
-import { checksum } from "@opencode-ai/core/util/encode"
+import { checksum } from "@crewstation/core/util/encode"
 import DOMPurify from "dompurify"
 import { localImagePath } from "./markdown-image"
 import { parseMarkdown } from "./markdown-worker"

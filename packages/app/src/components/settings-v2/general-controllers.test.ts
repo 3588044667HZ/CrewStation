@@ -94,7 +94,7 @@ beforeAll(async () => {
     terminalInput: (value: string) => value,
     useSettings: () => ({}),
   }))
-  mock.module("@opencode-ai/ui/theme/context", () => ({ useTheme: () => ({}) }))
+  mock.module("@crewstation/ui/theme/context", () => ({ useTheme: () => ({}) }))
   mock.module("@/utils/sound", () => ({ SOUND_OPTIONS: [], playSoundById: async () => undefined }))
 
   const mod = await import("./general-controllers")

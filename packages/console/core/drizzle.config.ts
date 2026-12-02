@@ -1,4 +1,4 @@
-import { Resource } from "@opencode-ai/console-resource"
+import { Resource } from "@crewstation/console-resource"
 import { defineConfig } from "drizzle-kit"
 
 export default defineConfig({

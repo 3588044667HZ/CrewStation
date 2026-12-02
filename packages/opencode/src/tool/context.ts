@@ -3,7 +3,7 @@ import DESCRIPTION from "./context.txt"
 import { Session } from "@/session/session"
 import { Provider } from "@/provider/provider"
 import { MessageID, SessionID } from "../session/schema"
-import { SessionV1 } from "@opencode-ai/core/v1/session"
+import { SessionV1 } from "@crewstation/core/v1/session"
 import { Effect, Schema } from "effect"
 
 const id = "context"

@@ -21,7 +21,7 @@ const testFile = /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/
 
 const rules = [
   /\b(?:client|sdk)\s*\??\.\s*v2\b/,
-  /["'`]@opencode-ai\/(?:client|protocol)(?:\/[^"'`]*)?["'`]/,
+  /["'`]@(?:opencode-ai|crewstation)\/(?:client|protocol)(?:\/[^"'`]*)?["'`]/,
   /\/api\/|["'`]\/api["'`]/,
 ]
 

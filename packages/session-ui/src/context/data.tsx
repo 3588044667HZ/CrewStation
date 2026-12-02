@@ -1,6 +1,6 @@
 import type { Message, Session, Part, SnapshotFileDiff, SessionStatus, Provider } from "@opencode-ai/sdk/v2"
 import type { FileDiffInfo } from "../file-diff"
-import { createSimpleContext } from "@opencode-ai/ui/context"
+import { createSimpleContext } from "@crewstation/ui/context"
 import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
 
 export type NormalizedProviderListResponse = {

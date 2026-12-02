@@ -1,6 +1,6 @@
 import { Config } from "@/config/config"
-import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-import { Glob } from "@opencode-ai/core/util/glob"
+import { LayerNode } from "@crewstation/core/effect/layer-node"
+import { Glob } from "@crewstation/core/util/glob"
 import { InstanceState } from "@/effect/instance-state"
 import { parsePackManifest } from "@opencode-ai/plugin/pack"
 import { PackHost } from "@opencode-ai/plugin/pack/host"

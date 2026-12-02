@@ -7,7 +7,7 @@ import { makeGlobalNode } from "../effect/app-node"
 import { AbsolutePath, optional } from "../schema"
 import { ProjectSchema } from "./schema"
 import { ProjectDirectoryTable } from "./sql"
-import type { EffectDrizzleSqlite } from "@opencode-ai/effect-drizzle-sqlite"
+import type { EffectDrizzleSqlite } from "@crewstation/effect-drizzle-sqlite"
 
 export const Type = Schema.Literals(["main", "root", "git_worktree", "registered"])
 export type Type = typeof Type.Type

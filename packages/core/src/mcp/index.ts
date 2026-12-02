@@ -6,7 +6,7 @@ import {
   ToolListChangedNotificationSchema,
   type Tool as MCPToolDef,
 } from "@modelcontextprotocol/sdk/types.js"
-import { McpEvent } from "@opencode-ai/schema/mcp-event"
+import { McpEvent } from "@crewstation/schema/mcp-event"
 import { Effect, Exit, Layer, Ref, Context } from "effect"
 import { Config } from "../config"
 import type { ConfigMCP } from "../config/mcp"

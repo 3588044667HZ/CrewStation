@@ -1,34 +1,34 @@
 import { expect, test } from "bun:test"
 import { Schema } from "effect"
-import { AgentV2 } from "@opencode-ai/core/agent"
-import { ModelV2 } from "@opencode-ai/core/model"
-import { SessionV2 } from "@opencode-ai/core/session"
-import { Agent } from "@opencode-ai/schema/agent"
-import { Location } from "@opencode-ai/schema/location"
-import { Model } from "@opencode-ai/schema/model"
-import { AgentAttachment, FileAttachment, Prompt, Source } from "@opencode-ai/schema/prompt"
-import { Provider } from "@opencode-ai/schema/provider"
-import { Project } from "@opencode-ai/schema/project"
-import { ProjectDirectories } from "@opencode-ai/schema/project-directories"
-import { PermissionV1 } from "@opencode-ai/schema/permission-v1"
-import { Session } from "@opencode-ai/schema/session"
-import { SessionInput } from "@opencode-ai/schema/session-input"
-import { SessionMessage } from "@opencode-ai/schema/session-message"
-import { Workspace } from "@opencode-ai/schema/workspace"
-import { Command } from "@opencode-ai/schema/command"
-import { Connection } from "@opencode-ai/schema/connection"
-import { Credential } from "@opencode-ai/schema/credential"
-import { FileSystem } from "@opencode-ai/schema/filesystem"
-import { Integration } from "@opencode-ai/schema/integration"
-import { LLM } from "@opencode-ai/schema/llm"
-import { Permission } from "@opencode-ai/schema/permission"
-import { Plugin } from "@opencode-ai/schema/plugin"
-import { Pty } from "@opencode-ai/schema/pty"
-import { Reference } from "@opencode-ai/schema/reference"
-import { Skill } from "@opencode-ai/schema/skill"
-import { AbsolutePath, optional, statics } from "@opencode-ai/schema/schema"
-import { ProviderV2 } from "@opencode-ai/core/provider"
-import { PluginV2 } from "@opencode-ai/core/plugin"
+import { AgentV2 } from "@crewstation/core/agent"
+import { ModelV2 } from "@crewstation/core/model"
+import { SessionV2 } from "@crewstation/core/session"
+import { Agent } from "@crewstation/schema/agent"
+import { Location } from "@crewstation/schema/location"
+import { Model } from "@crewstation/schema/model"
+import { AgentAttachment, FileAttachment, Prompt, Source } from "@crewstation/schema/prompt"
+import { Provider } from "@crewstation/schema/provider"
+import { Project } from "@crewstation/schema/project"
+import { ProjectDirectories } from "@crewstation/schema/project-directories"
+import { PermissionV1 } from "@crewstation/schema/permission-v1"
+import { Session } from "@crewstation/schema/session"
+import { SessionInput } from "@crewstation/schema/session-input"
+import { SessionMessage } from "@crewstation/schema/session-message"
+import { Workspace } from "@crewstation/schema/workspace"
+import { Command } from "@crewstation/schema/command"
+import { Connection } from "@crewstation/schema/connection"
+import { Credential } from "@crewstation/schema/credential"
+import { FileSystem } from "@crewstation/schema/filesystem"
+import { Integration } from "@crewstation/schema/integration"
+import { LLM } from "@crewstation/schema/llm"
+import { Permission } from "@crewstation/schema/permission"
+import { Plugin } from "@crewstation/schema/plugin"
+import { Pty } from "@crewstation/schema/pty"
+import { Reference } from "@crewstation/schema/reference"
+import { Skill } from "@crewstation/schema/skill"
+import { AbsolutePath, optional, statics } from "@crewstation/schema/schema"
+import { ProviderV2 } from "@crewstation/core/provider"
+import { PluginV2 } from "@crewstation/core/plugin"
 
 test("Core reuses the canonical shared schemas", async () => {
   const [
@@ -52,25 +52,25 @@ test("Core reuses the canonical shared schemas", async () => {
     coreSchema,
     coreWorkspace,
   ] = await Promise.all([
-    import("@opencode-ai/core/command"),
-    import("@opencode-ai/core/integration/connection"),
-    import("@opencode-ai/core/credential"),
-    import("@opencode-ai/core/filesystem"),
-    import("@opencode-ai/core/integration"),
-    import("@opencode-ai/core/location"),
-    import("@opencode-ai/llm"),
-    import("@opencode-ai/core/permission"),
-    import("@opencode-ai/core/v1/permission"),
-    import("@opencode-ai/core/project/copy"),
-    import("@opencode-ai/core/pty"),
-    import("@opencode-ai/core/project/schema"),
-    import("@opencode-ai/core/reference"),
-    import("@opencode-ai/core/session/input"),
-    import("@opencode-ai/core/session/message"),
-    import("@opencode-ai/core/session/prompt"),
-    import("@opencode-ai/core/skill"),
-    import("@opencode-ai/core/schema"),
-    import("@opencode-ai/core/workspace"),
+    import("@crewstation/core/command"),
+    import("@crewstation/core/integration/connection"),
+    import("@crewstation/core/credential"),
+    import("@crewstation/core/filesystem"),
+    import("@crewstation/core/integration"),
+    import("@crewstation/core/location"),
+    import("@crewstation/llm"),
+    import("@crewstation/core/permission"),
+    import("@crewstation/core/v1/permission"),
+    import("@crewstation/core/project/copy"),
+    import("@crewstation/core/pty"),
+    import("@crewstation/core/project/schema"),
+    import("@crewstation/core/reference"),
+    import("@crewstation/core/session/input"),
+    import("@crewstation/core/session/message"),
+    import("@crewstation/core/session/prompt"),
+    import("@crewstation/core/skill"),
+    import("@crewstation/core/schema"),
+    import("@crewstation/core/workspace"),
   ])
 
   const schemas = [

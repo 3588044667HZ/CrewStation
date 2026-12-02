@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { Effect } from "effect"
-import { ConfigMCP } from "@opencode-ai/core/config/mcp"
-import { McpCatalog } from "@opencode-ai/core/mcp/catalog"
-import { McpConnection } from "@opencode-ai/core/mcp/connection"
-import { McpOwnership } from "@opencode-ai/core/mcp/ownership"
+import { ConfigMCP } from "@crewstation/core/config/mcp"
+import { McpCatalog } from "@crewstation/core/mcp/catalog"
+import { McpConnection } from "@crewstation/core/mcp/connection"
+import { McpOwnership } from "@crewstation/core/mcp/ownership"
 
 const directory = path.dirname(fileURLToPath(import.meta.url))
 const fixture = path.join(directory, "fixture-server.ts")

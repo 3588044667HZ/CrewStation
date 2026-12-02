@@ -16,7 +16,7 @@ const outDir = process.env.OPENCODE_BUILD_OUT ?? "dist"
 
 const generated = await import("./generate.ts")
 
-import { Script } from "@opencode-ai/script"
+import { Script } from "@crewstation/script"
 import pkg from "../package.json"
 
 const singleFlag = process.argv.includes("--single")

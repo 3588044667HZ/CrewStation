@@ -1,8 +1,8 @@
-import type { DesktopMenuAction } from "@opencode-ai/app/desktop-menu"
-import type { WslServersPlatform } from "@opencode-ai/app/wsl/types"
-import type { UpdaterState } from "@opencode-ai/app/updater"
-import type { DesktopNativeBundle } from "@opencode-ai/app/i18n/desktop-native"
-import type { LanAccessPlatform } from "@opencode-ai/app"
+import type { DesktopMenuAction } from "@crewstation/app/desktop-menu"
+import type { WslServersPlatform } from "@crewstation/app/wsl/types"
+import type { UpdaterState } from "@crewstation/app/updater"
+import type { DesktopNativeBundle } from "@crewstation/app/i18n/desktop-native"
+import type { LanAccessPlatform } from "@crewstation/app"
 export type {
   WslDistroProbe,
   WslInstalledDistro,
@@ -15,7 +15,7 @@ export type {
   WslServerRuntime,
   WslServersEvent,
   WslServersState,
-} from "@opencode-ai/app/wsl/types"
+} from "@crewstation/app/wsl/types"
 
 export type ServerReadyData = {
   url: string

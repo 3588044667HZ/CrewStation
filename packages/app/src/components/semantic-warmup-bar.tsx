@@ -1,5 +1,5 @@
-import { Button } from "@opencode-ai/ui/button"
-import { Progress } from "@opencode-ai/ui/progress"
+import { Button } from "@crewstation/ui/button"
+import { Progress } from "@crewstation/ui/progress"
 import type { SemanticStatusInfo } from "@opencode-ai/sdk/v2/client"
 import { createEffect, createSignal, on, Show } from "solid-js"
 import { useLanguage } from "@/context/language"

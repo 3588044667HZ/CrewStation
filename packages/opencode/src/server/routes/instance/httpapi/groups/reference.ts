@@ -1,4 +1,4 @@
-import { Reference } from "@opencode-ai/core/reference"
+import { Reference } from "@crewstation/core/reference"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { described } from "./metadata"

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { BackupManifest } from "@opencode-ai/core/backup/manifest"
+import { BackupManifest } from "@crewstation/core/backup/manifest"
 
 const sha = "a".repeat(64)
 const source = { hostname: "workstation", opencode_version: "1.0.0" }

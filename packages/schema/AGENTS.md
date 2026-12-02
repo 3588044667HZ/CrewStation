@@ -1,6 +1,6 @@
 # Schema Package Guide
 
-`@opencode-ai/schema` owns browser-safe wire and storage contracts shared by server, core, and the generated SDK. Keep runtime behavior, service layers, side effects, and host-local implementation details in the domain package that owns them.
+`@crewstation/schema` owns browser-safe wire and storage contracts shared by server, core, and the generated SDK. Keep runtime behavior, service layers, side effects, and host-local implementation details in the domain package that owns them.
 
 ## Package Boundary
 

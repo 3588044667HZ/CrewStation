@@ -1,6 +1,6 @@
 export * as ServerAuth from "./auth"
 
-import { Global } from "@opencode-ai/core/global"
+import { Global } from "@crewstation/core/global"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"

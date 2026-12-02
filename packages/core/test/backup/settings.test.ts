@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { BackupSettings } from "@opencode-ai/core/backup/settings"
+import { BackupSettings } from "@crewstation/core/backup/settings"
 import { tmpdir } from "../fixture/tmpdir"
 
 async function writeConfig(directory: string, name: string, value: unknown) {

@@ -1,11 +1,11 @@
-import { Backup } from "@opencode-ai/core/backup/backup"
-import { BackupStatus as BackupState } from "@opencode-ai/core/backup/status"
+import { Backup } from "@crewstation/core/backup/backup"
+import { BackupStatus as BackupState } from "@crewstation/core/backup/status"
 import { ServerAuth } from "@/server/auth"
 import { Effect, Option } from "effect"
 import { HttpServerRequest } from "effect/unstable/http"
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { BackupApiError } from "../groups/backup"
-import type { BackupConfigureInput, BackupRunResult, BackupStatus } from "@opencode-ai/schema/backup"
+import type { BackupConfigureInput, BackupRunResult, BackupStatus } from "@crewstation/schema/backup"
 import { RootHttpApi } from "../api"
 
 export const backupHandlers = HttpApiBuilder.group(RootHttpApi, "backup", (handlers) =>

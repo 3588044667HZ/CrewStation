@@ -1,7 +1,7 @@
 import type { APIEvent } from "@solidjs/start/server"
-import { Quota } from "@opencode-ai/console-core/quota.js"
-import { safeEqual } from "@opencode-ai/console-core/util/crypto.js"
-import { Resource } from "@opencode-ai/console-resource"
+import { Quota } from "@crewstation/console-core/quota.js"
+import { safeEqual } from "@crewstation/console-core/util/crypto.js"
+import { Resource } from "@crewstation/console-resource"
 import z from "zod"
 
 const Body = z.object({

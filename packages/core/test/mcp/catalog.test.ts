@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { McpCatalog } from "@opencode-ai/core/mcp/catalog"
+import { McpCatalog } from "@crewstation/core/mcp/catalog"
 
 describe("McpCatalog", () => {
   it("paginates until the server stops returning a cursor", async () => {

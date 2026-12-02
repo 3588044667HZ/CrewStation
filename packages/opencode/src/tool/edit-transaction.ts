@@ -7,8 +7,8 @@ import { Protocol } from "@/semantic/protocol"
 import { InstanceState } from "@/effect/instance-state"
 import { SessionLedger } from "@/session/ledger"
 import { assertExternalDirectoryEffect } from "./external-directory"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { PositiveInt } from "@opencode-ai/schema/schema"
+import { FSUtil } from "@crewstation/core/fs-util"
+import { PositiveInt } from "@crewstation/schema/schema"
 
 const DESCRIPTION = `Apply a set of text changes across multiple files atomically through the semantic engine.
 

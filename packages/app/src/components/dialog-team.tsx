@@ -1,5 +1,5 @@
 import { Component } from "solid-js"
-import { Dialog } from "@opencode-ai/ui/dialog"
+import { Dialog } from "@crewstation/ui/dialog"
 import { useLanguage } from "@/context/language"
 import { TeamPanel } from "@/components/agent-teams-panels"
 

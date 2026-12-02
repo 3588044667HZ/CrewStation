@@ -1,4 +1,4 @@
-import type { SessionV1 } from "@opencode-ai/core/v1/session"
+import type { SessionV1 } from "@crewstation/core/v1/session"
 import { Effect } from "effect"
 import { PartID } from "./schema"
 import { Mailbox } from "./mailbox"

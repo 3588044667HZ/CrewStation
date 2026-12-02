@@ -3,7 +3,7 @@ import {
   BackupRunResult,
   BackupSnapshotSummary,
   BackupStatus,
-} from "@opencode-ai/schema/backup"
+} from "@crewstation/schema/backup"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { described } from "./metadata"

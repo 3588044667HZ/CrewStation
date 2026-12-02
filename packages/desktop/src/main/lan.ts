@@ -1,4 +1,4 @@
-import type { LanAccessInput, LanAccessStatus } from "@opencode-ai/app"
+import type { LanAccessInput, LanAccessStatus } from "@crewstation/app"
 
 import { generatePassword, passwordError } from "./lan-settings"
 import { lanUrls, parseListenerSnapshot, parseListenerStatus, type ListenerStatus } from "./listener-status"

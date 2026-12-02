@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { BackupScheduler } from "@opencode-ai/core/backup/scheduler"
+import { BackupScheduler } from "@crewstation/core/backup/scheduler"
 
 describe("backup cron", () => {
   test("parses five-field expressions and ranges", () => {

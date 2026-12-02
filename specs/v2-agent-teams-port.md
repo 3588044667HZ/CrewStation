@@ -97,7 +97,7 @@ V2 服务使用 `Database`、`EventV2`、`SessionV2`，不依赖 V1 的 `EventV2
 - `session.next.team.started` / `member.ended` / `ended`
 - `session.next.blackboard.changed`
 - `session.next.agent.message.sent`
-- 如 V2 schema 缺失，补 `@opencode-ai/schema` 事件定义，再经 EventV2 发布。
+- 如 V2 schema 缺失，补 `@crewstation/schema` 事件定义，再经 EventV2 发布。
 
 UI 改造分两种路径：
 

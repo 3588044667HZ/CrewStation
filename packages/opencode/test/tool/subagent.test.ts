@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { PermissionV1 } from "@opencode-ai/core/v1/permission"
+import { FSUtil } from "@crewstation/core/fs-util"
+import { PermissionV1 } from "@crewstation/core/v1/permission"
 import { Cause, Effect, Exit } from "effect"
 import os from "os"
 import path from "path"

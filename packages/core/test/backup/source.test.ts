@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { BackupSource } from "@opencode-ai/core/backup/source"
-import { Hash } from "@opencode-ai/core/util/hash"
+import { BackupSource } from "@crewstation/core/backup/source"
+import { Hash } from "@crewstation/core/util/hash"
 import { tmpdir } from "../fixture/tmpdir"
 
 async function write(file: string, content = "x") {

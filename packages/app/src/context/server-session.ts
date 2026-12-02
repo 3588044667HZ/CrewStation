@@ -1,5 +1,5 @@
-import { Binary } from "@opencode-ai/core/util/binary"
-import { retry } from "@opencode-ai/core/util/retry"
+import { Binary } from "@crewstation/core/util/binary"
+import { retry } from "@crewstation/core/util/retry"
 import type { SessionMessageInfo } from "@/utils/session-message-types"
 import type {
   Message,

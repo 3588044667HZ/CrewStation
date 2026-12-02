@@ -1,5 +1,5 @@
 import { afterEach, describe, expect } from "bun:test"
-import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { LayerNode } from "@crewstation/core/effect/layer-node"
 import { Effect } from "effect"
 import { Agent } from "../../src/agent/agent"
 import { Auth } from "../../src/auth"

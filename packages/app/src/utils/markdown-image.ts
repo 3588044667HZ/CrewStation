@@ -1,4 +1,4 @@
-import { getDirectory, getFilename } from "@opencode-ai/core/util/path"
+import { getDirectory, getFilename } from "@crewstation/core/util/path"
 import type { FileContent } from "@opencode-ai/sdk/v2"
 
 type ImageFileReader = {

@@ -7,8 +7,8 @@ import { Protocol } from "@/semantic/protocol"
 import { InstanceState } from "@/effect/instance-state"
 import { SessionLedger } from "@/session/ledger"
 import { assertExternalDirectoryEffect } from "./external-directory"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { PositiveInt } from "@opencode-ai/schema/schema"
+import { FSUtil } from "@crewstation/core/fs-util"
+import { PositiveInt } from "@crewstation/schema/schema"
 import { FALLBACK_HINT } from "./fallback-option-direct"
 
 const DESCRIPTION = `Apply multiple text changes to a single file atomically through the semantic engine.
