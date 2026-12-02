@@ -20,6 +20,9 @@ the lifecycle of an embedded server and the local GUI connection.
 - The two listeners use separate authentication assumptions:
   - loopback: per-process internal token, never the LAN password.
   - LAN: user-configured password, required whenever the listener is enabled.
+- The loopback + LAN pair describes the embedded/desktop server. A server-only
+  process may run a single listener configured by `serve` and owns its own
+  lifecycle; it does not depend on desktop or a loopback token.
 - Desktop connects only to the loopback listener with the internal token.
 - Desktop must not own a LAN proxy.
 - Desktop must not expose or depend on `/__cockpit/projects`.
