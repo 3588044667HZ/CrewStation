@@ -51,9 +51,11 @@ compatibility fixtures).
   and `.opencode`, with deterministic precedence.
 - Add new XDG/data paths only after checking legacy paths; copy/migrate auth,
   DB, logs, plans, snapshots, tool output, and worktree.
-- A quiescent legacy database up to 256 MB may be copied to the new name at
-  startup. A live-WAL or larger database remains on the legacy path until an
-  explicit migration; never block startup on a multi-gigabyte copy.
+- The old client continues to use `opencode*.db`; the new client always uses
+  `crewstation*.db`. Never fall back to the old database file.
+- Migrate explicitly with `bun run migrate:db --from <old.db> --to <new.db>`.
+  The command uses a SQLite consistent snapshot (`VACUUM INTO`), leaves the
+  old file untouched, and allows rollback by reopening the old client.
 - Keep provider ID and auth keys unchanged.
 
 ## Slice D: desktop identity

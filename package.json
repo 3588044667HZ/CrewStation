@@ -20,6 +20,7 @@
     "build:installer": "bun run script/build-desktop.ts installer",
     "deploy:headless": "bun run script/deploy-headless.ts",
     "build:semantic": "bun run script/build-semantic.ts",
+    "migrate:db": "bun run script/migrate-db.ts",
     "check:v1-boundary": "bun run script/check-v1-boundary.ts",
     "lint": "oxlint",
     "typecheck": "bun turbo typecheck",
