@@ -152,3 +152,5 @@
 | 2026-12-02 09:17 | 261202-0917-075f958-dirty | 075f958 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0917-075f958-dirty | - |
 | 2026-12-02 09:26 | 261202-0926-075f958-dirty | 075f958 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0926-075f958-dirty | - |
 | 2026-12-02 09:32 | 261202-0932-7d039df-dirty | 7d039df | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0932-7d039df-dirty | - |
+| 2026-12-02 09:41 | 261202-0941-5af48b4-dirty | 5af48b4 | chore(build): record V1 backup/reference restoration build | 261202-0941-5af48b4-dirty | 261202-0941-5af48b4-dirty |
+| 2026-12-02 10:18 | 261202-1018-66af10a-dirty | 66af10a | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-1018-66af10a-dirty | 261202-1018-66af10a-dirty |
