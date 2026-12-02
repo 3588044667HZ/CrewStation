@@ -1,5 +1,7 @@
+import { ListenerAuth } from "@/server/listener-auth"
 import { ServerAuth } from "@/server/auth"
 import { ServerAuth as ServerTokenAuth } from "@opencode-ai/server/auth"
+import { timingSafeEqual } from "node:crypto"
 import { Effect, Encoding, Layer, Redacted } from "effect"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiError, HttpApiMiddleware } from "effect/unstable/httpapi"
@@ -77,6 +79,20 @@ function unauthorized() {
   })
 }
 
+function rawUnauthorized() {
+  return HttpServerResponse.empty({
+    status: 401,
+    headers: { "www-authenticate": WWW_AUTHENTICATE },
+  })
+}
+
+function safeText(left: string, right: string) {
+  const a = Buffer.from(left)
+  const b = Buffer.from(right)
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
+
 function validateToken<A, E, R>(effect: Effect.Effect<A, E, R>, token: string) {
   return Effect.gen(function* () {
     if (yield* Effect.promise(() => ServerTokenAuth.tokens.verifyAccess(token))) return yield* effect
@@ -87,11 +103,18 @@ function validateToken<A, E, R>(effect: Effect.Effect<A, E, R>, token: string) {
 function validateRawToken<A, E, R>(effect: Effect.Effect<A, E, R>, token: string) {
   return Effect.gen(function* () {
     if (yield* Effect.promise(() => ServerTokenAuth.tokens.verifyAccess(token))) return yield* effect
-    return HttpServerResponse.empty({
-      status: 401,
-      headers: { "www-authenticate": WWW_AUTHENTICATE },
-    })
+    return rawUnauthorized()
   })
+}
+
+function validateInternalToken<A, E, R>(effect: Effect.Effect<A, E, R>, token: string, expected: Redacted.Redacted) {
+  if (safeText(token, Redacted.value(expected))) return effect
+  return unauthorized()
+}
+
+function validateRawInternalToken<A, E, R>(effect: Effect.Effect<A, E, R>, token: string, expected: Redacted.Redacted) {
+  if (safeText(token, Redacted.value(expected))) return effect
+  return Effect.succeed(rawUnauthorized())
 }
 
 function validateCredential<A, E, R>(
@@ -112,28 +135,41 @@ function validateRawCredential<A, E, R>(
   config: ServerAuth.Info,
 ) {
   if (!ServerAuth.required(config)) return effect
-  if (!ServerAuth.authorized(credential, config))
-    return Effect.succeed(
-      HttpServerResponse.empty({
-        status: 401,
-        headers: { "www-authenticate": WWW_AUTHENTICATE },
-      }),
-    )
+  if (!ServerAuth.authorized(credential, config)) return Effect.succeed(rawUnauthorized())
   return effect
+}
+
+function rawPublicRequest(request: HttpServerRequest.HttpServerRequest, url: URL) {
+  return (
+    request.method === "OPTIONS" ||
+    ServerTokenAuth.isPublicAuthPath(request.method, url.pathname) ||
+    isPublicUIPath(request.method, url.pathname)
+  )
 }
 
 export const authorizationRouterMiddleware = HttpRouter.middleware()(
   Effect.gen(function* () {
-    const config = yield* ServerAuth.Config
+    const policy = yield* ListenerAuth.Service
+    if (policy.mode === "token") {
+      return (effect: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const url = new URL(request.url, "http://localhost")
+          if (request.method === "OPTIONS") return yield* effect
+          if (ServerTokenAuth.isPublicAuthPath(request.method, url.pathname)) return yield* effect
+          if (isPublicUIPath(request.method, url.pathname)) return yield* effect
+          const token = accessTokenFromRequest(request)
+          if (!token) return rawUnauthorized()
+          return yield* validateRawInternalToken(effect, token, policy.token)
+        })
+    }
+    const config = policy.mode === "password" ? policy.config : yield* ServerAuth.Config
     if (!ServerAuth.required(config)) return (effect) => effect
-
-    return (effect) =>
+    return (effect: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, "http://localhost")
-        if (request.method === "OPTIONS") return yield* effect
-        if (ServerTokenAuth.isPublicAuthPath(request.method, url.pathname)) return yield* effect
-        if (isPublicUIPath(request.method, url.pathname)) return yield* effect
+        if (rawPublicRequest(request, url)) return yield* effect
         const accessToken = accessTokenFromRequest(request)
         if (accessToken) return yield* validateRawToken(effect, accessToken)
         return yield* credentialFromURL(url, request).pipe(
@@ -146,7 +182,21 @@ export const authorizationRouterMiddleware = HttpRouter.middleware()(
 export const authorizationLayer = Layer.effect(
   Authorization,
   Effect.gen(function* () {
-    const config = yield* ServerAuth.Config
+    const policy = yield* ListenerAuth.Service
+    if (policy.mode === "token") {
+      return Authorization.of((effect) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const url = new URL(request.url, "http://localhost")
+          if (request.method === "OPTIONS") return yield* effect
+          if (ServerTokenAuth.isPublicAuthPath(request.method, url.pathname)) return yield* effect
+          const token = accessTokenFromRequest(request)
+          if (!token) return yield* unauthorized()
+          return yield* validateInternalToken(effect, token, policy.token)
+        }),
+      )
+    }
+    const config = policy.mode === "password" ? policy.config : yield* ServerAuth.Config
     if (!ServerAuth.required(config)) return Authorization.of((effect) => effect)
     return Authorization.of((effect) =>
       Effect.gen(function* () {
@@ -167,7 +217,21 @@ export const authorizationLayer = Layer.effect(
 export const ptyConnectAuthorizationLayer = Layer.effect(
   PtyConnectAuthorization,
   Effect.gen(function* () {
-    const config = yield* ServerAuth.Config
+    const policy = yield* ListenerAuth.Service
+    if (policy.mode === "token") {
+      return PtyConnectAuthorization.of((effect) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const url = new URL(request.url, "http://localhost")
+          if (request.method === "OPTIONS") return yield* effect
+          if (hasPtyConnectTicketURL(url)) return yield* effect
+          const token = accessTokenFromRequest(request)
+          if (!token) return yield* unauthorized()
+          return yield* validateInternalToken(effect, token, policy.token)
+        }),
+      )
+    }
+    const config = policy.mode === "password" ? policy.config : yield* ServerAuth.Config
     if (!ServerAuth.required(config)) return PtyConnectAuthorization.of((effect) => effect)
     return PtyConnectAuthorization.of((effect) =>
       Effect.gen(function* () {

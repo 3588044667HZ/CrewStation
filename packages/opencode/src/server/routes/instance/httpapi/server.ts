@@ -66,7 +66,7 @@ import { ProjectV2 } from "@opencode-ai/core/project"
 import { ProjectDirectories } from "@opencode-ai/core/project/directories"
 import { ProjectCopy } from "@opencode-ai/core/project/copy"
 import { PtyTicket } from "@opencode-ai/core/pty/ticket"
-import { buildLocationServiceMap, LocationServiceMap } from "@opencode-ai/core/location-services"
+import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { lazy } from "@/util/lazy"
@@ -81,6 +81,7 @@ import {
   ptyConnectAuthorizationLayer,
 } from "./middleware/authorization"
 import { EventApi } from "./groups/event"
+import { ListenersApi } from "./groups/listeners"
 import { PtyConnectApi } from "./groups/pty"
 import { eventHandlers } from "./handlers/event"
 import { backupHandlers } from "./handlers/backup"
@@ -91,6 +92,7 @@ import { experimentalHandlers } from "./handlers/experimental"
 import { fileHandlers } from "./handlers/file"
 import { globalHandlers } from "./handlers/global"
 import { instanceHandlers } from "./handlers/instance"
+import { listenersHandlers } from "./handlers/listeners"
 import { mcpHandlers } from "./handlers/mcp"
 import { permissionHandlers } from "./handlers/permission"
 import { projectHandlers } from "./handlers/project"
@@ -131,71 +133,83 @@ const cors = (corsOptions?: CorsOptions) =>
 // - ptyConnectApiRoutes: typed WebSocket upgrade route with ticket-aware auth.
 // - instanceApiRoutes: remaining typed instance routes.
 // - uiRoute: raw catch-all fallback; auth is router middleware so public static assets can bypass it.
-const authOnlyRouterLayer = authorizationRouterMiddleware.layer
-const httpApiAuthLayer = authorizationLayer
-const ptyConnectHttpApiAuthLayer = ptyConnectAuthorizationLayer
-const workspaceRoutingLive = workspaceRoutingLayer.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
-const rootApiRoutes = HttpApiBuilder.layer(RootHttpApi).pipe(
-  Layer.provide([backupHandlers, controlHandlers, controlPlaneHandlers, globalHandlers]),
-  Layer.provide(schemaErrorLayer),
-  Layer.provide(httpApiAuthLayer),
-)
-const eventApiRoutes = HttpApiBuilder.layer(EventApi).pipe(
-  Layer.provide(eventHandlers),
-  Layer.provide([httpApiAuthLayer, workspaceRoutingLive, instanceContextLayer]),
-)
-const ptyConnectApiRoutes = HttpApiBuilder.layer(PtyConnectApi).pipe(
-  Layer.provide(ptyConnectHandlers),
-  Layer.provide([ptyConnectHttpApiAuthLayer, workspaceRoutingLive, instanceContextLayer]),
-)
-const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
-  Layer.provide([
-    configHandlers,
-    experimentalHandlers,
-    fileHandlers,
-    instanceHandlers,
-    mcpHandlers,
-    projectHandlers,
-    projectCopyHandlers,
-    ptyHandlers,
-    questionHandlers,
-    permissionHandlers,
-    providerHandlers,
-    referenceHandlers,
-    semanticHandlers,
-    sessionHandlers,
-    syncHandlers,
-    tuiHandlers,
-    workspaceHandlers,
-  ]),
-)
+function createRouteTree(options?: { readonly control?: boolean }) {
+  const workspaceRoutingLive = workspaceRoutingLayer.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+  const rootApiRoutes = HttpApiBuilder.layer(RootHttpApi).pipe(
+    Layer.provide([backupHandlers, controlHandlers, controlPlaneHandlers, globalHandlers]),
+    Layer.provide(schemaErrorLayer),
+  )
+  const eventApiRoutes = HttpApiBuilder.layer(EventApi).pipe(
+    Layer.provide(eventHandlers),
+    Layer.provide([workspaceRoutingLive, instanceContextLayer]),
+  )
+  const ptyConnectApiRoutes = HttpApiBuilder.layer(PtyConnectApi).pipe(
+    Layer.provide(ptyConnectHandlers),
+    Layer.provide([workspaceRoutingLive, instanceContextLayer]),
+  )
+  const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+    Layer.provide([
+      configHandlers,
+      experimentalHandlers,
+      fileHandlers,
+      instanceHandlers,
+      mcpHandlers,
+      projectHandlers,
+      projectCopyHandlers,
+      ptyHandlers,
+      questionHandlers,
+      permissionHandlers,
+      providerHandlers,
+      referenceHandlers,
+      semanticHandlers,
+      sessionHandlers,
+      syncHandlers,
+      tuiHandlers,
+      workspaceHandlers,
+    ]),
+  )
 
-const instanceRoutes = instanceApiRoutes.pipe(
-  Layer.provide([httpApiAuthLayer, workspaceRoutingLive, instanceContextLayer, schemaErrorLayer]),
-)
+  const instanceRoutes = instanceApiRoutes.pipe(
+    Layer.provide([workspaceRoutingLive, instanceContextLayer, schemaErrorLayer]),
+  )
 
+  const listenersApiRoutes = options?.control
+    ? HttpApiBuilder.layer(ListenersApi).pipe(Layer.provide(listenersHandlers), Layer.provide(schemaErrorLayer))
+    : undefined
 
-// `OpenApi.fromApi` is non-trivial; defer until /doc is actually hit so
-// processes that never serve it (CLI, scripts) don't pay at module load.
-// `HttpServerResponse.jsonUnsafe` runs JSON.stringify eagerly, so caching
-// the response also caches the serialized body — every /doc request reuses
-// the same Uint8Array instead of re-stringifying the spec.
-const docResponse = lazy(() => HttpServerResponse.jsonUnsafe(OpenApi.fromApi(PublicApi)))
+  // `OpenApi.fromApi` is non-trivial; defer until /doc is actually hit so
+  // processes that never serve it (CLI, scripts) don't pay at module load.
+  // `HttpServerResponse.jsonUnsafe` runs JSON.stringify eagerly, so caching
+  // the response also caches the serialized body — every /doc request reuses
+  // the same Uint8Array instead of re-stringifying the spec.
+  const docResponse = lazy(() => HttpServerResponse.jsonUnsafe(OpenApi.fromApi(PublicApi)))
 
-const docRoute = HttpRouter.use((router) => router.add("GET", "/doc", () => Effect.succeed(docResponse()))).pipe(
-  Layer.provide(authOnlyRouterLayer),
-)
+  const docRoute = HttpRouter.use((router) => router.add("GET", "/doc", () => Effect.succeed(docResponse())))
 
-const uiRoute = HttpRouter.use((router) =>
-  Effect.gen(function* () {
-    const fs = yield* FSUtil.Service
-    const client = yield* HttpClient.HttpClient
-    const flags = yield* RuntimeFlags.Service
-    yield* router.add("*", "/*", (request) =>
-      serveUIEffect(request, { fs, client, disableEmbeddedWebUi: flags.disableEmbeddedWebUi }),
+  const uiRoute = HttpRouter.use((router) =>
+    Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const client = yield* HttpClient.HttpClient
+      const flags = yield* RuntimeFlags.Service
+      yield* router.add("*", "/*", (request) =>
+        serveUIEffect(request, { fs, client, disableEmbeddedWebUi: flags.disableEmbeddedWebUi }),
+      )
+    }),
+  )
+
+  if (listenersApiRoutes) {
+    return Layer.mergeAll(
+      rootApiRoutes,
+      eventApiRoutes,
+      ptyConnectApiRoutes,
+      instanceRoutes,
+      docRoute,
+      uiRoute,
+      listenersApiRoutes,
     )
-  }),
-).pipe(Layer.provide(authOnlyRouterLayer))
+  }
+  return Layer.mergeAll(rootApiRoutes, eventApiRoutes, ptyConnectApiRoutes, instanceRoutes, docRoute, uiRoute)
+}
 
 const app = LayerNode.group([
   Npm.node,
@@ -262,20 +276,31 @@ const app = LayerNode.group([
   PtyTicket.node,
 ])
 
+// One service graph is built per process and shared by every listener. The
+// layer objects are module constants so a shared `Layer.MemoMap` can reuse the
+// same database, session, event, tool, and location instances for loopback and
+// LAN instead of constructing a second server runtime.
+export const runtimeLayer = Layer.mergeAll(
+  AppNodeBuilderV1.build(app),
+  AppNodeBuilderV1.build(MoveSession.node, [[LocationServiceMap.node, locationServiceMapLayer]]),
+  locationServiceMapLayer,
+).pipe(
+  // Must stay last: layers provided later in this pipe build beneath earlier ones,
+  // so Observability must come after every service graph. Otherwise eagerly forked
+  // fibers (e.g. the ModelsDev background refresh) capture Effect's default stdout
+  // logger and corrupt the TUI (#34730).
+  Layer.provideMerge(Observability.layer),
+)
+
+export type Runtime = Layer.Success<typeof runtimeLayer>
+
 export function createRoutes(
   corsOptions?: CorsOptions,
   auth: Layer.Layer<ServerAuth.Config, EffectConfig.ConfigError> = ServerAuth.Config.layer,
+  options?: { readonly control?: boolean },
 ) {
-  const locationServiceMapV2 = buildLocationServiceMap()
-
-  return Layer.mergeAll(
-    rootApiRoutes,
-    eventApiRoutes,
-    ptyConnectApiRoutes,
-    instanceRoutes,
-    docRoute,
-    uiRoute,
-  ).pipe(
+  return createRouteTree(options).pipe(
+    Layer.provide([authorizationLayer, ptyConnectAuthorizationLayer, authorizationRouterMiddleware.layer]),
     Layer.provide([
       auth,
       errorLayer,
@@ -283,17 +308,10 @@ export function createRoutes(
       corsVaryFix,
       fenceLayer,
       cors(corsOptions),
-      AppNodeBuilderV1.build(MoveSession.node, [[LocationServiceMap.node, locationServiceMapV2]]),
       HttpServer.layerServices,
     ]),
     Layer.provide(Layer.succeed(CorsConfig)(corsOptions)),
-    Layer.provide(locationServiceMapV2),
-    Layer.provide(AppNodeBuilderV1.build(app)),
-    // Must stay last: layers provided later in this pipe build beneath earlier ones,
-    // so Observability must come after every service graph. Otherwise eagerly forked
-    // fibers (e.g. the ModelsDev background refresh) capture Effect's default stdout
-    // logger and corrupt the TUI (#34730).
-    Layer.provideMerge(Observability.layer),
+    Layer.provide(runtimeLayer),
   )
 }
 
