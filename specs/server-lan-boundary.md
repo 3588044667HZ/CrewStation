@@ -71,8 +71,9 @@ the lifecycle of an embedded server and the local GUI connection.
 
 - Start/stop embedded server; pass initial loopback token and LAN config.
 - Connect the GUI only to the loopback URL/token.
-- Remove `lan.ts`, `lan-proxy.ts`, `lan-projects.ts`, LAN proxy IPC tests, and
-  all `/__cockpit/projects` code.
+- Remove `lan-proxy.ts`, `lan-projects.ts`, LAN proxy IPC tests, and all
+  `/__cockpit/projects` code. A thin LAN controller that calls the server
+  listener API may remain in `lan.ts`.
 - LAN settings UI may remain, but it writes through the loopback server API.
 - Desktop shutdown stops the embedded server and closes the LAN listener.
 
@@ -154,7 +155,8 @@ Requirements:
 2. Server integration test proves both listeners share one session store.
 3. Loopback token cannot access LAN; LAN password cannot access loopback.
 4. LAN listener is closed when disabled and when desktop exits.
-5. Desktop contains no `lan-proxy`, `lan-projects`, or `/__cockpit/projects`.
+5. Desktop contains no `lan-proxy`, `lan-projects`, or `/__cockpit/projects`;
+   only a thin server listener control client may remain.
 6. Standalone server works without desktop.
 7. `bun run check:v1-boundary` still passes.
 8. `bun run build:local --no-web --no-semantic` still passes.
