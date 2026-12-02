@@ -101,7 +101,8 @@ if (!dryRun && !existsSync(key)) {
 const target = `${user}@${host}`
 const sshArgs = ["-i", key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new"]
 const shq = (input: string) => `'${input.replaceAll("'", "'\\''")}'`
-const buildPath = `${remoteSrc}/packages/opencode/dist-server/opencode-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')/bin/opencode`
+const buildBase = `${remoteSrc}/packages/opencode/dist-server/opencode-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')/bin`
+const buildPath = `${buildBase}/crewstation`
 
 type RunOptions = { stream?: boolean; allowFailure?: boolean }
 async function run(argv: string[], options: RunOptions = {}) {
@@ -198,7 +199,8 @@ fi
 export OPENCODE_CHANNEL=${shq(channel)}
 "$BUN" run build:server --skip-install
 ARCH=$(uname -m); case "$ARCH" in x86_64) ARCH=x64;; aarch64|arm64) ARCH=arm64;; esac
-BUILT=${shq(remoteSrc)}/packages/opencode/dist-server/opencode-linux-$ARCH/bin/opencode
+BUILT=${shq(remoteSrc)}/packages/opencode/dist-server/opencode-linux-$ARCH/bin/crewstation
+if [ ! -x "$BUILT" ]; then BUILT=${shq(remoteSrc)}/packages/opencode/dist-server/opencode-linux-$ARCH/bin/opencode; fi
 test -x "$BUILT"
 "$BUILT" --version
 echo "BUILT=$BUILT"`,
@@ -228,6 +230,10 @@ if [ "${scope}" = "user" ]; then
   systemctl_cmd() { systemctl --user "$@"; }
 else
   systemctl_cmd() { systemctl "$@"; }
+fi
+if [ ! -x "$BUILT" ]; then
+  LEGACY_BUILT="\${BUILT%/*}/opencode"
+  if [ -x "$LEGACY_BUILT" ]; then BUILT="$LEGACY_BUILT"; fi
 fi
 if [ ! -x "$BUILT" ]; then echo "built binary not found: $BUILT" >&2; exit 1; fi
 if [ -f "$ENV_FILE" ]; then

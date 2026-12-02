@@ -3,7 +3,8 @@ setlocal EnableExtensions
 
 rem Starts the standalone CrewStation server without the Electron GUI.
 rem Default: 127.0.0.1:4096, no autostart configuration is changed.
-rem Place this file next to opencode-server.exe / opencode.exe, or set OPENCODE_SERVER_EXE.
+rem Place this file next to crewstation-server.exe / crewstation.exe (or the legacy
+rem opencode-server.exe / opencode.exe), or set CREWSTATION_SERVER_EXE or OPENCODE_SERVER_EXE.
 
 set "ROOT=%~dp0"
 set "HOST=127.0.0.1"
@@ -19,16 +20,22 @@ for %%A in (%*) do (
   if /I "%%~A"=="--no-browser" set "OPEN_BROWSER=0"
 )
 
-set "SERVER_EXE=%OPENCODE_SERVER_EXE%"
+set "SERVER_EXE=%CREWSTATION_SERVER_EXE%"
+if not defined SERVER_EXE set "SERVER_EXE=%OPENCODE_SERVER_EXE%"
+if not defined SERVER_EXE if exist "%ROOT%crewstation-server.exe" set "SERVER_EXE=%ROOT%crewstation-server.exe"
+if not defined SERVER_EXE if exist "%ROOT%crewstation.exe" set "SERVER_EXE=%ROOT%crewstation.exe"
 if not defined SERVER_EXE if exist "%ROOT%opencode-server.exe" set "SERVER_EXE=%ROOT%opencode-server.exe"
 if not defined SERVER_EXE if exist "%ROOT%opencode.exe" set "SERVER_EXE=%ROOT%opencode.exe"
+if not defined SERVER_EXE (
+  for %%I in (crewstation.exe) do if not "%%~$PATH:I"=="" set "SERVER_EXE=%%~$PATH:I"
+)
 if not defined SERVER_EXE (
   for %%I in (opencode.exe) do if not "%%~$PATH:I"=="" set "SERVER_EXE=%%~$PATH:I"
 )
 
 if not defined SERVER_EXE (
-  echo [CrewStation] Could not find opencode-server.exe or opencode.exe.
-  echo [CrewStation] Place this script next to the executable or set OPENCODE_SERVER_EXE.
+  echo [CrewStation] Could not find crewstation-server.exe, crewstation.exe, opencode-server.exe, or opencode.exe.
+  echo [CrewStation] Place this script next to the executable or set CREWSTATION_SERVER_EXE / OPENCODE_SERVER_EXE.
   if not defined SILENT pause
   exit /b 1
 )

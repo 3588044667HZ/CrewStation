@@ -257,7 +257,7 @@ async function waitForReady(base: string, project: string, proc: ServerProcess, 
 
 async function waitForListen(proc: ServerProcess, capture: Capture, deadline: number) {
   while (performance.now() < deadline) {
-    const match = capture.stdout().match(/opencode server listening on https?:\/\/([^\s/:]+):(\d+)/)
+    const match = capture.stdout().match(/(?:opencode|crewstation) server listening on https?:\/\/([^\s/:]+):(\d+)/)
     if (match) return Number(match[2])
     if (proc.exitCode !== null) {
       throw new Error(`server exited with code ${proc.exitCode} before listening\n${tails(capture)}`)

@@ -66,10 +66,11 @@ test("bundles the CLI outside the dev app archive", async () => {
   else process.env.OPENCODE_CHANNEL = previous
 
   expect(config.files).toContain("!resources/opencode-cli*")
+  expect(config.files).toContain("!resources/crewstation-cli*")
   expect(config.extraResources).toContainEqual({
     from: "resources/",
     to: "",
-    filter: ["opencode-cli*"],
+    filter: ["opencode-cli*", "crewstation-cli*"],
   })
 })
 

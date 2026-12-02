@@ -6,7 +6,7 @@
 // On Windows the script/windows launchers are copied next to opencode.exe.
 
 import { $ } from "bun"
-import { appendFile, cp, stat } from "node:fs/promises"
+import { appendFile, chmod, cp, stat } from "node:fs/promises"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dir, "..")
@@ -73,7 +73,14 @@ const platform = process.platform === "win32" ? "windows" : process.platform
 const target = `opencode-${platform}-${process.arch}`
 const binDir = path.join(opencodeDir, "dist-server", target, "bin")
 const executable = path.join(binDir, process.platform === "win32" ? "opencode.exe" : "opencode")
+const alias = path.join(binDir, process.platform === "win32" ? "crewstation.exe" : "crewstation")
 await stat(executable)
+const aliasInfo = await stat(alias).catch(() => undefined)
+if (!aliasInfo?.isFile()) {
+  await cp(executable, alias)
+  if (process.platform !== "win32") await chmod(alias, 0o755)
+}
+await stat(alias)
 
 if (process.platform === "win32") {
   console.log("\n==> 复制 Windows 启动器")
@@ -82,6 +89,7 @@ if (process.platform === "win32") {
 
 console.log("\n==> 完成")
 console.log(`  server: ${executable}`)
+console.log(`  alias:  ${alias}`)
 if (process.platform === "win32") {
   console.log(`  launch: ${path.join(binDir, "start-server.bat")}`)
   console.log(`  autostart: ${path.join(binDir, "enable-autostart.bat")}（默认不启用）`)

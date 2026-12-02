@@ -116,8 +116,18 @@ function platformTarget() {
 
 function cliNames() {
   return process.platform === "win32"
-    ? { built: "opencode.exe", resource: "opencode-cli.exe" }
-    : { built: "opencode", resource: "opencode-cli" }
+    ? {
+        built: "opencode.exe",
+        resource: "opencode-cli.exe",
+        aliasBuilt: "crewstation.exe",
+        aliasResource: "crewstation-cli.exe",
+      }
+    : {
+        built: "opencode",
+        resource: "opencode-cli",
+        aliasBuilt: "crewstation",
+        aliasResource: "crewstation-cli",
+      }
 }
 
 async function buildWebUI() {
@@ -136,15 +146,21 @@ async function backend(semantic: boolean, webUI = true) {
   await $`bun script/build-node.ts`.cwd(opencodeDir)
 
   const names = cliNames()
+  const binDir = path.join(opencodeDir, "dist-server", platformTarget(), "bin")
   const destination = path.join(desktopDir, "resources", names.resource)
+  const aliasDestination = path.join(desktopDir, "resources", names.aliasResource)
 
   step("构建 standalone CLI (无内嵌 Web UI)")
   await $`bun run build:server --skip-install --no-web`.cwd(root)
-  const built = path.join(opencodeDir, "dist-server", platformTarget(), "bin", names.built)
+  const built = path.join(binDir, names.built)
   const info = await stat(built).catch(() => undefined)
   if (!info?.isFile()) throw new Error(`standalone CLI missing: ${built}`)
+  const aliasBuilt = path.join(binDir, names.aliasBuilt)
+  const aliasInfo = await stat(aliasBuilt).catch(() => undefined)
   await cp(built, destination, { force: true })
+  await cp(aliasInfo?.isFile() ? aliasBuilt : built, aliasDestination, { force: true })
   console.log(`  cli: ${destination} (${(info.size / 1e6).toFixed(1)} MB)`)
+  console.log(`  cli alias: ${aliasDestination}`)
   if (semantic) {
     step("构建语义引擎 jar")
     await $`bun run script/build-semantic.ts --require`.cwd(root)

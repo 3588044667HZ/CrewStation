@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { $ } from "bun"
+import { chmod, copyFile } from "node:fs/promises"
 import path from "path"
 import { fileURLToPath } from "url"
 import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
@@ -206,9 +207,17 @@ for (const item of targets) {
     },
   })
 
+  const binaryDir = `${outDir}/${name}/bin`
+  const compiled = path.join(binaryDir, "opencode.exe")
+  const legacyBinary = path.join(binaryDir, "opencode")
+  const built = (await Bun.file(compiled).exists()) ? compiled : legacyBinary
+  const alias = path.join(binaryDir, built.endsWith(".exe") ? "crewstation.exe" : "crewstation")
+  await copyFile(built, alias)
+  if (item.os !== "win32") await chmod(alias, 0o755)
+
   // Smoke test: only run if binary is for current platform
   if (item.os === process.platform && item.arch === process.arch && !item.abi) {
-    const binaryPath = `${outDir}/${name}/bin/opencode`
+    const binaryPath = built
     console.log(`Running smoke test: ${binaryPath} --version`)
     try {
       const versionOutput = await $`${binaryPath} --version`.text()

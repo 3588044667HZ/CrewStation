@@ -8,11 +8,14 @@ RUN apk add libgcc libstdc++ ripgrep
 
 FROM base AS build-amd64
 COPY dist/opencode-linux-x64-baseline-musl/bin/opencode /usr/local/bin/opencode
+RUN ln -sf /usr/local/bin/opencode /usr/local/bin/crewstation
 
 FROM base AS build-arm64
 COPY dist/opencode-linux-arm64-musl/bin/opencode /usr/local/bin/opencode
+RUN ln -sf /usr/local/bin/opencode /usr/local/bin/crewstation
 
 ARG TARGETARCH
 FROM build-${TARGETARCH}
 RUN opencode --version
-ENTRYPOINT ["opencode"]
+RUN crewstation --version
+ENTRYPOINT ["/bin/sh", "-c", "if command -v crewstation >/dev/null 2>&1; then exec crewstation \"$@\"; fi; exec opencode \"$@\"", "--"]

@@ -17,7 +17,8 @@
     "dev:temporary": "bun run ./src/temporary.ts"
   },
   "bin": {
-    "opencode": "./bin/opencode"
+    "opencode": "./bin/opencode",
+    "crewstation": "./bin/opencode"
   },
   "exports": {
     "./*": "./src/*.ts"

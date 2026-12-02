@@ -43,7 +43,7 @@ function run(target) {
   })
 }
 
-const envPath = process.env.OPENCODE_BIN_PATH
+const envPath = process.env.OPENCODE_BIN_PATH ?? process.env.CREWSTATION_BIN_PATH
 
 const scriptPath = fs.realpathSync(__filename)
 const scriptDir = path.dirname(scriptPath)
@@ -72,6 +72,7 @@ if (!arch) {
 }
 const base = "opencode-" + platform + "-" + arch
 const binary = platform === "windows" ? "opencode.exe" : "opencode"
+const aliasBinary = platform === "windows" ? "crewstation.exe" : "crewstation"
 
 function supportsAvx2() {
   if (arch !== "x64") return false
@@ -123,7 +124,7 @@ function supportsAvx2() {
   return false
 }
 
-const names = (() => {
+const legacyNames = (() => {
   const avx2 = supportsAvx2()
   const baseline = arch === "x64" && !avx2
 
@@ -168,14 +169,24 @@ const names = (() => {
   return [base]
 })()
 
+const names = [...legacyNames, ...legacyNames.map((name) => name.replace(/^opencode-/, "crewstation-"))]
+
+function binaryNamesFor(name) {
+  const old = [binary, aliasBinary]
+  const next = [aliasBinary, binary]
+  return name.startsWith("crewstation-") ? next : old
+}
+
 function findBinary(startDir) {
   let current = startDir
   for (;;) {
     const modules = path.join(current, "node_modules")
     if (fs.existsSync(modules)) {
       for (const name of names) {
-        const candidate = path.join(modules, name, "bin", binary)
-        if (fs.existsSync(candidate)) return candidate
+        for (const bin of binaryNamesFor(name)) {
+          const candidate = path.join(modules, name, "bin", bin)
+          if (fs.existsSync(candidate)) return candidate
+        }
       }
     }
     const parent = path.dirname(current)
@@ -189,7 +200,7 @@ function findBinary(startDir) {
 const resolved = envPath || (fs.existsSync(cached) ? cached : findBinary(scriptDir))
 if (!resolved) {
   console.error(
-    "It seems that your package manager failed to install the right version of the opencode CLI for your platform. You can try manually installing " +
+    "It seems that your package manager failed to install the right version of the opencode/crewstation CLI for your platform. You can try manually installing " +
       names.map((n) => `\"${n}\"`).join(" or ") +
       " package",
   )

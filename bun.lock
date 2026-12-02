@@ -517,6 +517,7 @@
       "version": "1.18.32",
       "bin": {
         "opencode": "./bin/opencode",
+        "crewstation": "./bin/opencode",
       },
       "dependencies": {
         "@actions/core": "1.11.1",

@@ -7,15 +7,17 @@ bun run build:server
 ```
 
 Output: `packages/opencode/dist-server/opencode-windows-x64/bin/`; the launchers
-below are copied next to `opencode.exe` automatically.
+below are copied next to `opencode.exe` automatically. The build also emits
+`crewstation.exe`; both names run the same server.
 
 These launchers start the headless CrewStation server without the Electron GUI.
 Autostart is **off by default**; nothing here enables it automatically.
 
 Place `start-server.bat`, `stop-server.bat`, `status-server.bat`,
 `start-server-hidden.vbs`, `enable-autostart.bat`, `disable-autostart.bat`, and
-`autostart-status.bat` next to `opencode-server.exe` (or `opencode.exe`), or set
-`OPENCODE_SERVER_EXE` to the executable path.
+`autostart-status.bat` next to `crewstation-server.exe` / `crewstation.exe` (or
+the legacy `opencode-server.exe` / `opencode.exe`), or set
+`CREWSTATION_SERVER_EXE` / `OPENCODE_SERVER_EXE` to the executable path.
 
 ## Start / stop
 
