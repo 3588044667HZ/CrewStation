@@ -223,3 +223,58 @@ describe("lan access controller", () => {
     expect(lanAccess.initial()).toEqual({ enabled: false, lan: false })
   })
 })
+
+test("does not generate a replacement password when a legacy encrypted secret cannot decrypt", async () => {
+  const badEncryption = {
+    ...encryption,
+    decrypt: () => {
+      throw new Error("safeStorage cannot decrypt this profile")
+    },
+  }
+  const store = memoryStore({
+    [LAN_ACCESS_ENABLED_KEY]: true,
+    [LAN_ACCESS_PASSWORD_KEY]: "encrypted:legacy-ciphertext",
+  })
+  const lanAccess = createLanAccess(logger, { store: () => store, encryption: badEncryption, fetch })
+
+  expect(lanAccess.initial()).toEqual({ enabled: true, lan: false })
+  expect(store.get(LAN_ACCESS_PASSWORD_KEY)).toBe("encrypted:legacy-ciphertext")
+
+  await lanAccess.attach({ url: "http://127.0.0.1:1", token: "loopback-token" })
+  const status = await lanAccess.get()
+  expect(status.error).toContain("could not be decrypted")
+  expect(store.get(LAN_ACCESS_PASSWORD_KEY)).toBe("encrypted:legacy-ciphertext")
+
+  const blocked = await lanAccess.set({ enabled: true, password: "" })
+  expect(blocked.error).toContain("could not be decrypted")
+  expect(store.get(LAN_ACCESS_PASSWORD_KEY)).toBe("encrypted:legacy-ciphertext")
+})
+
+test("recovers after the user re-enters a LAN password", async () => {
+  const badEncryption = {
+    ...encryption,
+    decrypt: () => {
+      throw new Error("safeStorage cannot decrypt this profile")
+    },
+  }
+  const store = memoryStore({
+    [LAN_ACCESS_ENABLED_KEY]: true,
+    [LAN_ACCESS_PASSWORD_KEY]: "encrypted:legacy-ciphertext",
+  })
+  const server = await listen((request, response) => {
+    if (request.method === "POST" && request.url === "/global/listeners/lan") {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify(lanStatus(true)))
+      return
+    }
+    response.writeHead(404)
+    response.end()
+  })
+  const lanAccess = createLanAccess(logger, { store: () => store, encryption, fetch })
+  await lanAccess.attach({ url: server.url, token: "loopback-token" })
+
+  const status = await lanAccess.set({ enabled: true, password: "new-password" })
+  expect(status.enabled).toBe(true)
+  expect(status.running).toBe(true)
+  expect(String(store.get(LAN_ACCESS_PASSWORD_KEY))).toStartWith("encrypted:")
+})

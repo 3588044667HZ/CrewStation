@@ -10,6 +10,8 @@ const LISTENERS_PATH = "/global/listeners"
 const LAN_PATH = "/global/listeners/lan"
 const REQUEST_TIMEOUT_MS = 5000
 const LAN_USERNAME = "opencode"
+const DECRYPT_RECOVERY_ERROR =
+  "LAN password could not be decrypted after upgrading. Re-enter the LAN password to enable LAN access again."
 
 type Store = {
   get(key: string): unknown
@@ -67,22 +69,22 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
     }
   }
 
-  const readPassword = (raw: unknown) => {
-    if (typeof raw !== "string" || raw.length === 0) return ""
-    if (raw.startsWith(PLAIN_PREFIX)) return raw.slice(PLAIN_PREFIX.length)
-    if (!raw.startsWith(ENCRYPTED_PREFIX)) return raw
+  const readPassword = (raw: unknown): { password: string; decryptFailed: boolean } => {
+    if (typeof raw !== "string" || raw.length === 0) return { password: "", decryptFailed: false }
+    if (raw.startsWith(PLAIN_PREFIX)) return { password: raw.slice(PLAIN_PREFIX.length), decryptFailed: false }
+    if (!raw.startsWith(ENCRYPTED_PREFIX)) return { password: raw, decryptFailed: false }
     if (!encryptionAvailable()) {
       log.error("lan access password is encrypted but OS encryption is unavailable")
-      return ""
+      return { password: "", decryptFailed: true }
     }
     try {
-      return deps.encryption.decrypt(raw.slice(ENCRYPTED_PREFIX.length))
+      return { password: deps.encryption.decrypt(raw.slice(ENCRYPTED_PREFIX.length)), decryptFailed: false }
     } catch (error) {
       if (!decryptErrorLogged) {
         decryptErrorLogged = true
         log.error("failed to decrypt lan access password", { error: describe(error) })
       }
-      return ""
+      return { password: "", decryptFailed: true }
     }
   }
 
@@ -109,9 +111,11 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
 
   const readState = () => {
     const store = deps.store()
+    const password = readPassword(store.get(LAN_ACCESS_PASSWORD_KEY))
     return {
       enabled: store.get(LAN_ACCESS_ENABLED_KEY) === true,
-      password: readPassword(store.get(LAN_ACCESS_PASSWORD_KEY)),
+      password: password.password,
+      decryptFailed: password.decryptFailed,
     }
   }
 
@@ -120,8 +124,8 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
     writePassword(password)
   }
 
-  const ensurePassword = (enabled: boolean, password: string) => {
-    if (!enabled || password) return password
+  const ensurePassword = (enabled: boolean, password: string, decryptFailed: boolean) => {
+    if (!enabled || password || decryptFailed) return password
     const generated = generatePassword()
     writePassword(generated)
     return generated
@@ -184,7 +188,7 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
 
   const initial = () => {
     const state = readState()
-    const password = ensurePassword(state.enabled, state.password)
+    const password = ensurePassword(state.enabled, state.password, state.decryptFailed)
     return {
       enabled: state.enabled,
       lan: state.enabled && password ? { password, username: LAN_USERNAME } : (false as const),
@@ -199,7 +203,8 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
   const get = () =>
     serial(async () => {
       const state = readState()
-      const password = ensurePassword(state.enabled, state.password)
+      const password = ensurePassword(state.enabled, state.password, state.decryptFailed)
+      if (state.decryptFailed) return status(state.enabled, password, undefined, DECRYPT_RECOVERY_ERROR)
       if (!target) return status(state.enabled, password, undefined, "Embedded server is not running")
       try {
         return status(state.enabled, password, await readLan())
@@ -213,6 +218,9 @@ export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
       const state = readState()
       if (!input || typeof input.enabled !== "boolean" || typeof input.password !== "string") {
         return status(state.enabled, state.password, undefined, "Invalid LAN access settings")
+      }
+      if (input.enabled && !input.password && state.decryptFailed) {
+        return status(state.enabled, state.password, undefined, DECRYPT_RECOVERY_ERROR)
       }
       const password = input.enabled && !input.password ? generatePassword() : input.password
       if (input.enabled) {
