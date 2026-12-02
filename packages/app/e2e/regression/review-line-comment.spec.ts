@@ -12,27 +12,29 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("opens the comment editor when code is clicked", async ({ page }) => {
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   const line = review.getByText("export const value = 'after'", { exact: true })
   await expectAppVisible(line)
   await line.click()
 
-  await expect(review.getByRole("textbox")).toBeVisible()
-  await expect(review.locator('[data-slot="line-comment-editor-label"]')).toHaveText("Commenting on line 2")
+  const editor = review.locator('[data-component="line-comment-v2"][data-variant="editor"]')
+  await expect(editor.getByRole("textbox")).toBeVisible()
+  await expect(editor.locator('[data-slot="line-comment-v2-footer-meta"]')).toHaveText("line 2")
 })
 
 test("opens the comment editor when a line number is clicked", async ({ page }) => {
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   const lineNumber = review.locator('[data-column-number="1"]').last()
   await expectAppVisible(lineNumber)
   await lineNumber.click()
 
-  await expect(review.getByRole("textbox")).toBeVisible()
-  await expect(review.locator('[data-slot="line-comment-editor-label"]')).toHaveText("Commenting on line 1")
+  const editor = review.locator('[data-component="line-comment-v2"][data-variant="editor"]')
+  await expect(editor.getByRole("textbox")).toBeVisible()
+  await expect(editor.locator('[data-slot="line-comment-v2-footer-meta"]')).toHaveText("line 1")
 })
 
 test("opens the comment editor for a line number range", async ({ page }) => {
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   const start = review.locator('[data-column-number="1"]').last()
   const end = review.locator('[data-column-number="3"]').last()
   await expectAppVisible(start)
@@ -40,12 +42,13 @@ test("opens the comment editor for a line number range", async ({ page }) => {
 
   await start.dragTo(end)
 
-  await expect(review.getByRole("textbox")).toBeVisible()
-  await expect(review.locator('[data-slot="line-comment-editor-label"]')).toHaveText("Commenting on lines 1-3")
+  const editor = review.locator('[data-component="line-comment-v2"][data-variant="editor"]')
+  await expect(editor.getByRole("textbox")).toBeVisible()
+  await expect(editor.locator('[data-slot="line-comment-v2-footer-meta"]')).toHaveText("lines 1-3")
 })
 
 test("shows a comment button when a line number is hovered", async ({ page }) => {
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   const lineNumber = review.locator('[data-column-number="1"]').last()
   await expectAppVisible(lineNumber)
 
@@ -59,8 +62,9 @@ test("shows a comment button when a line number is hovered", async ({ page }) =>
     await expect(comment).toBeFocused()
   }).toPass({ timeout: 10_000 })
   await comment.press("Enter")
-  await expect(review.getByRole("textbox")).toBeVisible()
-  await expect(review.locator('[data-slot="line-comment-editor-label"]')).toHaveText("Commenting on line 1")
+  const editor = review.locator('[data-component="line-comment-v2"][data-variant="editor"]')
+  await expect(editor.getByRole("textbox")).toBeVisible()
+  await expect(editor.locator('[data-slot="line-comment-v2-footer-meta"]')).toHaveText("line 1")
 })
 
 test("stages a submitted line comment in the prompt context", async ({ page }) => {
@@ -68,25 +72,25 @@ test("stages a submitted line comment in the prompt context", async ({ page }) =
     expect.soft(request.method(), `unexpected ${request.method()} ${new URL(request.url()).pathname}`).toBe("GET")
   })
 
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   await review.getByText("export const value = 'after'", { exact: true }).click()
-  const textbox = review.getByRole("textbox")
+  const editor = review.locator('[data-component="line-comment-v2"][data-variant="editor"]')
+  const textbox = editor.getByRole("textbox")
   await expect(textbox).toBeVisible()
-  await expect(review.locator('[data-slot="line-comment-editor-label"]')).toHaveText("Commenting on line 2")
+  await expect(editor.locator('[data-slot="line-comment-v2-footer-meta"]')).toHaveText("line 2")
   await textbox.fill("Use the existing value instead")
-  const submit = review.locator('[data-slot="line-comment-action"][data-variant="primary"]')
+  const submit = editor.getByRole("button", { name: "Comment", exact: true })
   await expect(submit).toBeEnabled()
   await submit.click()
 
   await expect(review.getByText("Use the existing value instead", { exact: true })).toBeVisible()
-  await page.getByRole("tab", { name: "Session" }).click()
   const context = page.getByText("Use the existing value instead", { exact: true }).last()
   await expect(context).toBeVisible()
-  await expect(context.locator("..")).toContainText("review.ts:2")
+  await expect(page.getByText("review.ts:2", { exact: true })).toBeVisible()
 })
 
 async function openReview(page: Page) {
-  await page.setViewportSize({ width: 700, height: 900 })
+  await page.setViewportSize({ width: 1400, height: 900 })
   await mockOpenCodeServer(page, {
     directory,
     project: {
@@ -147,22 +151,17 @@ async function openReview(page: Page) {
 
   await page.goto(`/${base64Encode(directory)}/session/${sessionID}`)
   await expectSessionTitle(page, title)
-  const changes = page.getByRole("tab", { name: "Changes" })
   const diffResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "GET" && response.ok() && new URL(response.url()).pathname === "/vcs/diff",
   )
-  await changes.click()
+  await page.keyboard.press("Control+Shift+R")
   expect(await (await diffResponse).json()).toHaveLength(1)
-  await expect(page.getByRole("tab", { selected: true })).toHaveAccessibleName(/Files Changed/)
 
-  const review = page.locator('[data-component="session-review"]')
+  const review = page.locator('[data-component="session-review-v2"]')
   await expectAppVisible(review)
-  const file = review.locator('[data-file="src/review.ts"]')
+  const file = review.locator('[data-component="file-tree-v2"] [data-path="src/review.ts"]')
   await expectAppVisible(file)
-  const trigger = file.getByRole("button", { expanded: false })
-  await expect(trigger).toHaveCount(1)
-  await trigger.click()
-  await expect(file.getByRole("button", { expanded: true })).toBeVisible()
-  await expect(file.getByText("export const value = 'after'", { exact: true })).toBeVisible()
+  await file.click()
+  await expect(review.getByText("export const value = 'after'", { exact: true })).toBeVisible()
 }
