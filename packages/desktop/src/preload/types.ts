@@ -19,8 +19,7 @@ export type {
 
 export type ServerReadyData = {
   url: string
-  username: string | null
-  password: string | null
+  token: string
 }
 
 export type WslServersAPI = WslServersPlatform

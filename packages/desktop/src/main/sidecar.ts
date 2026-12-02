@@ -1,6 +1,9 @@
 import * as http from "node:http"
 import * as tls from "node:tls"
 
+import { parseListenerSnapshot } from "./listener-status"
+import { parseSidecarCommand, type SidecarMessage, type SidecarStartCommand } from "./sidecar-protocol"
+
 type NodeHttpWithEnvProxy = typeof http & {
   setGlobalProxyFromEnv: () => void
 }
@@ -10,36 +13,22 @@ type NodeTlsWithSystemCertificates = typeof tls & {
   setDefaultCACertificates: (certificates: string[]) => void
 }
 
-type StartCommand = {
-  type: "start"
-  hostname: string
-  port: number
-  password: string
-  userDataPath: string
+type EmbeddedServer = {
+  loopback: { url: URL; token: string }
+  status: () => Promise<unknown>
+  stop: (close?: boolean) => Promise<void>
 }
-
-type StopCommand = { type: "stop" }
-type SidecarCommand = StartCommand | StopCommand
-
-type SidecarMessage =
-  | { type: "ready" }
-  | { type: "stopped" }
-  | { type: "error"; error: { message: string; stack?: string } }
 
 type ParentPort = {
   postMessage(message: SidecarMessage): void
   on(event: "message", listener: (event: { data: unknown }) => void): void
 }
 
-type Listener = {
-  stop(close?: boolean): void | Promise<void>
-}
-
 const parentPort = getParentPort()
-let listener: Listener | undefined
+let server: EmbeddedServer | undefined
 
 parentPort.on("message", (event) => {
-  const command = parseCommand(event.data)
+  const command = parseSidecarCommand(event.data)
   if (!command) return
   if (command.type === "stop") {
     void stop()
@@ -48,22 +37,28 @@ parentPort.on("message", (event) => {
   void start(command)
 })
 
-async function start(command: StartCommand) {
+async function start(command: SidecarStartCommand) {
   try {
-    prepareSidecarEnv(command.password, command.userDataPath)
+    prepareSidecarEnv(command.userDataPath)
     ensureLoopbackNoProxy()
     useSystemCertificates()
     useEnvProxy()
     const { Server } = await import("virtual:opencode-server")
 
-    listener = await Server.listen({
-      port: command.port,
-      hostname: command.hostname,
-      username: "opencode",
-      password: command.password,
+    const started = await Server.start({
+      token: command.token,
+      lan: command.lan,
       cors: ["oc://renderer"],
     })
-    parentPort.postMessage({ type: "ready" })
+    const status = parseListenerSnapshot(await started.status())
+    if (!status) throw new Error("Invalid listener status")
+    server = started
+    parentPort.postMessage({
+      type: "ready",
+      url: started.loopback.url.origin,
+      token: started.loopback.token,
+      status,
+    })
   } catch (error) {
     parentPort.postMessage({ type: "error", error: serializeError(error) })
     setImmediate(() => process.exit(1))
@@ -72,18 +67,16 @@ async function start(command: StartCommand) {
 
 async function stop() {
   try {
-    await listener?.stop()
+    await server?.stop()
   } finally {
-    listener = undefined
+    server = undefined
     parentPort.postMessage({ type: "stopped" })
     setImmediate(() => process.exit(0))
   }
 }
 
-function prepareSidecarEnv(password: string, userDataPath: string) {
+function prepareSidecarEnv(userDataPath: string) {
   Object.assign(process.env, {
-    OPENCODE_SERVER_USERNAME: "opencode",
-    OPENCODE_SERVER_PASSWORD: password,
     XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? userDataPath,
   })
 }
@@ -124,24 +117,6 @@ function useEnvProxy() {
     ;(http as NodeHttpWithEnvProxy).setGlobalProxyFromEnv()
   } catch (error) {
     console.warn("failed to load proxy environment", error)
-  }
-}
-
-function parseCommand(value: unknown): SidecarCommand | undefined {
-  if (!value || typeof value !== "object") return
-  const command = value as Partial<StartCommand | StopCommand>
-  if (command.type === "stop") return { type: "stop" }
-  if (command.type !== "start") return
-  if (typeof command.hostname !== "string") return
-  if (typeof command.port !== "number") return
-  if (typeof command.password !== "string") return
-  if (typeof command.userDataPath !== "string") return
-  return {
-    type: "start",
-    hostname: command.hostname,
-    port: command.port,
-    password: command.password,
-    userDataPath: command.userDataPath,
   }
 }
 

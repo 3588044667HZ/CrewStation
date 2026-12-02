@@ -1,17 +1,33 @@
-import { safeStorage } from "electron"
 import type { LanAccessInput, LanAccessStatus } from "@opencode-ai/app"
 
-import { lanUrls, startLanProxy, type LanProxy, type LanProxyTarget } from "./lan-proxy"
-import { getStore } from "./store"
-import { generatePassword, normalizeTarget, passwordError, sameTarget } from "./lan-settings"
-import { parseProjectDirectories } from "./lan-projects"
-import { LAN_ACCESS_ENABLED_KEY, LAN_ACCESS_PASSWORD_KEY, LAN_ACCESS_PORT_KEY } from "./store-keys"
+import { generatePassword, passwordError } from "./lan-settings"
+import { lanUrls, parseListenerSnapshot, parseListenerStatus, type ListenerStatus } from "./listener-status"
+import { LAN_ACCESS_ENABLED_KEY, LAN_ACCESS_PASSWORD_KEY } from "./store-keys"
 
-const HOSTNAME = "0.0.0.0"
-const DEFAULT_PORT = 4096
 const ENCRYPTED_PREFIX = "encrypted:"
 const PLAIN_PREFIX = "plain:"
-const GLOBAL_STORE = "opencode.global.dat"
+const LISTENERS_PATH = "/global/listeners"
+const LAN_PATH = "/global/listeners/lan"
+const REQUEST_TIMEOUT_MS = 5000
+const LAN_USERNAME = "opencode"
+
+type Store = {
+  get(key: string): unknown
+  set(key: string, value: unknown): void
+}
+
+type Encryption = {
+  available(): boolean
+  encrypt(value: string): string
+  decrypt(value: string): string
+}
+
+export type LanAccessDeps = {
+  store: () => Store
+  encryption: Encryption
+  fetch?: typeof fetch
+  timeoutMs?: number
+}
 
 type LanAccessLogger = {
   log: (message: string, meta?: unknown) => void
@@ -19,14 +35,17 @@ type LanAccessLogger = {
   error: (message: string, meta?: unknown) => void
 }
 
+type Target = {
+  url: string
+  token: string
+}
+
 export type LanAccessController = ReturnType<typeof createLanAccess>
 
-export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
-  let target: LanProxyTarget | undefined
-  let proxy: LanProxy | undefined
-  let activeTarget: LanProxyTarget | undefined
-  let activePassword: string | undefined
-  let lastError: string | undefined
+export function createLanAccess(log: LanAccessLogger, deps: LanAccessDeps) {
+  const fetcher = deps.fetch ?? fetch
+  const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS
+  let target: Target | undefined
   let plainPasswordWarning = false
   let decryptErrorLogged = false
   let pending: Promise<unknown> = Promise.resolve()
@@ -42,7 +61,7 @@ export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
 
   const encryptionAvailable = () => {
     try {
-      return safeStorage.isEncryptionAvailable()
+      return deps.encryption.available()
     } catch {
       return false
     }
@@ -57,7 +76,7 @@ export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
       return ""
     }
     try {
-      return safeStorage.decryptString(Buffer.from(raw.slice(ENCRYPTED_PREFIX.length), "base64"))
+      return deps.encryption.decrypt(raw.slice(ENCRYPTED_PREFIX.length))
     } catch (error) {
       if (!decryptErrorLogged) {
         decryptErrorLogged = true
@@ -68,14 +87,14 @@ export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
   }
 
   const writePassword = (password: string) => {
-    const store = getStore()
+    const store = deps.store()
     if (!password) {
       store.set(LAN_ACCESS_PASSWORD_KEY, "")
       return
     }
     if (encryptionAvailable()) {
       try {
-        store.set(LAN_ACCESS_PASSWORD_KEY, ENCRYPTED_PREFIX + safeStorage.encryptString(password).toString("base64"))
+        store.set(LAN_ACCESS_PASSWORD_KEY, ENCRYPTED_PREFIX + deps.encryption.encrypt(password))
         return
       } catch (error) {
         log.warn("failed to encrypt lan access password", { error: describe(error) })
@@ -88,18 +107,8 @@ export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
     store.set(LAN_ACCESS_PASSWORD_KEY, PLAIN_PREFIX + password)
   }
 
-  const readPort = () => {
-    const value = getStore().get(LAN_ACCESS_PORT_KEY)
-    return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 65_535 ? value : undefined
-  }
-
-  const writePort = (port: number) => {
-    if (!Number.isInteger(port) || port < 1 || port > 65_535) return
-    getStore().set(LAN_ACCESS_PORT_KEY, port)
-  }
-
   const readState = () => {
-    const store = getStore()
+    const store = deps.store()
     return {
       enabled: store.get(LAN_ACCESS_ENABLED_KEY) === true,
       password: readPassword(store.get(LAN_ACCESS_PASSWORD_KEY)),
@@ -107,130 +116,133 @@ export function createLanAccess(log: LanAccessLogger, staticRoot?: string) {
   }
 
   const writeState = (enabled: boolean, password: string) => {
-    const store = getStore()
-    store.set(LAN_ACCESS_ENABLED_KEY, enabled)
+    deps.store().set(LAN_ACCESS_ENABLED_KEY, enabled)
     writePassword(password)
   }
 
   const ensurePassword = (enabled: boolean, password: string) => {
     if (!enabled || password) return password
-    if (activePassword) return activePassword
     const generated = generatePassword()
     writePassword(generated)
     return generated
   }
 
-  const status = (enabled: boolean, password: string, error = lastError): LanAccessStatus => {
-    const port = proxy?.port
+  const status = (
+    enabled: boolean,
+    password: string,
+    lan?: ListenerStatus,
+    error?: string,
+  ): LanAccessStatus => {
+    const port = lan?.port ?? undefined
+    const failure = error ?? lan?.error ?? undefined
     return {
       enabled,
       password,
-      running: proxy !== undefined,
+      running: lan?.enabled ?? false,
       ...(port === undefined ? {} : { port }),
       urls: port === undefined ? [] : lanUrls(port),
-      ...(error ? { error } : {}),
+      ...(failure ? { error: failure } : {}),
     }
   }
 
-  const stopProxy = async () => {
-    const current = proxy
-    proxy = undefined
-    activeTarget = undefined
-    activePassword = undefined
-    if (current) await current.stop()
+  const request = async (path: string, init?: RequestInit) => {
+    if (!target) throw new Error("Embedded server is not running")
+    const response = await fetcher(new URL(path, target.url), {
+      ...init,
+      headers: {
+        authorization: `Bearer ${target.token}`,
+        ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (!response.ok) throw new Error(await requestError(response))
+    return response.json()
   }
 
-  const startProxy = async (nextTarget: LanProxyTarget, password: string) => {
-    const options = { target: nextTarget, hostname: HOSTNAME, password, staticRoot, projectList: readProjectDirectories }
-    const preferred = readPort()
-    const ports = [...new Set([preferred, DEFAULT_PORT, 0].filter((port): port is number => port !== undefined))]
-    let last: unknown
-    for (const port of ports) {
-      try {
-        const proxy = await startLanProxy({ ...options, port })
-        writePort(proxy.port)
-        return proxy
-      } catch (error) {
-        last = error
-        log.warn("lan access proxy port unavailable", { port, error: describe(error) })
-      }
-    }
-    throw last
+  const readLan = async () => {
+    const snapshot = parseListenerSnapshot(await request(LISTENERS_PATH))
+    if (!snapshot) throw new Error("Invalid listener status response")
+    return snapshot.lan
   }
 
   const apply = async (enabled: boolean, password: string) => {
-    if (!enabled) {
-      await stopProxy()
-      lastError = undefined
-      return status(false, password)
-    }
-    if (!target) {
-      lastError = undefined
-      return status(true, password)
-    }
-    if (proxy && activePassword === password && sameTarget(activeTarget, target)) {
-      lastError = undefined
-      return status(true, password)
-    }
-    await stopProxy()
     try {
-      proxy = await startProxy(target, password)
-      activeTarget = target
-      activePassword = password
-      lastError = undefined
-      log.log("lan access proxy started", { port: proxy.port })
+      const lan = parseListenerStatus(
+        await request(LAN_PATH, {
+          method: enabled ? "POST" : "DELETE",
+          ...(enabled ? { body: JSON.stringify({ password, username: LAN_USERNAME }) } : {}),
+        }),
+      )
+      if (!lan) return { error: "Invalid LAN listener response" }
+      return { lan }
     } catch (error) {
-      lastError = describe(error)
-      log.error("failed to start lan access proxy", { error: lastError })
+      const message = describe(error)
+      log.error("failed to update lan listener", { error: message })
+      return { error: message }
     }
-    return status(enabled, password)
   }
 
-  const attach = (input: LanProxyTarget) =>
+  const initial = () => {
+    const state = readState()
+    const password = ensurePassword(state.enabled, state.password)
+    return {
+      enabled: state.enabled,
+      lan: state.enabled && password ? { password, username: LAN_USERNAME } : (false as const),
+    }
+  }
+
+  const attach = (input: Target) =>
     serial(async () => {
-      target = normalizeTarget(input)
-      const state = readState()
-      return apply(state.enabled, ensurePassword(state.enabled, state.password))
+      target = { url: input.url.replace(/\/+$/, ""), token: input.token }
     })
 
   const get = () =>
     serial(async () => {
       const state = readState()
-      return status(state.enabled, ensurePassword(state.enabled, state.password))
+      const password = ensurePassword(state.enabled, state.password)
+      if (!target) return status(state.enabled, password, undefined, "Embedded server is not running")
+      try {
+        return status(state.enabled, password, await readLan())
+      } catch (error) {
+        return status(state.enabled, password, undefined, describe(error))
+      }
     })
 
   const set = (input: LanAccessInput) =>
     serial(async () => {
       const state = readState()
       if (!input || typeof input.enabled !== "boolean" || typeof input.password !== "string") {
-        return status(state.enabled, state.password, "Invalid LAN access settings")
+        return status(state.enabled, state.password, undefined, "Invalid LAN access settings")
       }
       const password = input.enabled && !input.password ? generatePassword() : input.password
       if (input.enabled) {
         const error = passwordError(password)
-        if (error) return status(state.enabled, state.password, error)
+        if (error) return status(state.enabled, state.password, undefined, error)
       }
       writeState(input.enabled, password)
-      return apply(input.enabled, password)
+      const result = await apply(input.enabled, password)
+      return status(input.enabled, password, result.lan, result.error)
     })
 
-  const stop = () =>
-    serial(async () => {
-      target = undefined
-      lastError = undefined
-      await stopProxy()
-    })
-
-  return { attach, get, set, stop }
+  return {
+    initial,
+    attach,
+    get,
+    set,
+    stop: () =>
+      serial(async () => {
+        target = undefined
+      }),
+  }
 }
 
-
-function readProjectDirectories() {
-  try {
-    return parseProjectDirectories(getStore(GLOBAL_STORE).get("server"))
-  } catch {
-    return { directories: [] }
+async function requestError(response: Response) {
+  const body = await response.json().catch(() => undefined)
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const message = "message" in body ? body.message : undefined
+    if (typeof message === "string" && message) return message
   }
+  return `Listener request failed (${response.status})`
 }
 
 function describe(error: unknown) {

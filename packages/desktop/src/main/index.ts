@@ -1,12 +1,11 @@
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { mkdirSync, rmSync } from "node:fs"
 import * as http from "node:http"
-import { createServer } from "node:net"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import type { Event } from "electron"
-import { app, BrowserWindow } from "electron"
+import { app, BrowserWindow, safeStorage } from "electron"
 
 import { Deferred, Effect, Fiber } from "effect"
 import contextMenu from "electron-context-menu"
@@ -29,7 +28,7 @@ import {
   preferAppEnv,
   setDefaultServerUrl,
   spawnLocalServer,
-  type SidecarListener,
+  type LocalServerListener,
 } from "./server"
 import { setupAutoUpdater, showUpdaterDialog } from "./updater"
 import { safeWebContentsURL } from "./window-state"
@@ -49,6 +48,7 @@ import { migrate } from "./migrate"
 import { cleanupStoreFiles } from "./store-cleanup"
 import { setNativeTranslations } from "./native-translations"
 import { createLanAccess, type LanAccessController } from "./lan"
+import { getStore } from "./store"
 
 const APP_NAMES = {
   dev: "OpenCode Dev",
@@ -64,7 +64,7 @@ const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
 let logger: ReturnType<typeof initLogging>
-let server: SidecarListener | null = null
+let server: LocalServerListener | null = null
 let lanAccessController: LanAccessController | undefined
 
 const pendingDeepLinks: string[] = []
@@ -120,8 +120,6 @@ const main = Effect.gen(function* () {
   try {
     process.chdir(homedir())
   } catch {}
-
-  process.env.OPENCODE_DISABLE_EMBEDDED_WEB_UI = "true"
 
   const appId = app.isPackaged ? APP_IDS[CHANNEL] : "ai.opencode.desktop.dev"
   const onboardingTestRoot = ((): string | undefined => {
@@ -258,9 +256,15 @@ const main = Effect.gen(function* () {
 
   yield* Effect.promise(() => app.whenReady())
 
-  // LAN 访问优先服务本地 Web UI 构建；打包后在 resources/web-ui，开发时在 packages/app/dist。
-  const webRoot = app.isPackaged ? join(process.resourcesPath, "web-ui") : join(app.getAppPath(), "../app/dist")
-  const lanAccess = createLanAccess(logger, webRoot)
+  // LAN 访问由内嵌 server 提供；桌面只负责保存密码并通过 loopback 控制接口开关。
+  const lanAccess = createLanAccess(logger, {
+    store: () => getStore(),
+    encryption: {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (value) => safeStorage.encryptString(value).toString("base64"),
+      decrypt: (value) => safeStorage.decryptString(Buffer.from(value, "base64")),
+    },
+  })
   lanAccessController = lanAccess
 
   if (!TEST_ONBOARDING) migrate()
@@ -340,36 +344,14 @@ const main = Effect.gen(function* () {
     ensureLoopbackNoProxy()
     useEnvProxy()
 
-    const port = yield* Effect.gen(function* () {
-      const fromEnv = process.env.OPENCODE_PORT
-      if (fromEnv) {
-        const parsed = Number.parseInt(fromEnv, 10)
-        if (!Number.isNaN(parsed)) return parsed
-      }
+    const token = randomBytes(32).toString("base64url")
+    const initialLan = lanAccess.initial()
 
-      const res = yield* Deferred.make<number, unknown>()
-      const socket = createServer()
-      socket.on("error", (e) => Deferred.failSync(res, () => e))
-      socket.listen(0, "127.0.0.1", () => {
-        const address = socket.address()
-        if (typeof address !== "object" || !address) {
-          socket.close()
-          Deferred.failSync(res, () => new Error("Failed to get port"))
-          return
-        }
-        const port = address.port
-        socket.close(() => Effect.runSync(Deferred.succeed(res, port)))
-      })
-
-      return yield* Deferred.await(res)
-    })
-    const hostname = "127.0.0.1"
-    const url = `http://${hostname}:${port}`
-    const password = randomUUID()
-
-    logger.log("spawning sidecar", { url })
+    logger.log("spawning sidecar", { lan: initialLan.lan !== false })
     const { listener, health } = yield* Effect.promise(() =>
-      spawnLocalServer(hostname, port, password, {
+      spawnLocalServer({
+        token,
+        lan: initialLan.lan,
         userDataPath: app.getPath("userData"),
         onStdout: (message) => writeLog("server", "stdout", { message }),
         onStderr: (message) => writeLog("server", "stderr", { message }, "warn"),
@@ -377,12 +359,12 @@ const main = Effect.gen(function* () {
       }),
     )
     server = listener
-    yield* Deferred.succeed(serverReady, {
-      url,
-      username: "opencode",
-      password,
+    yield* Deferred.succeed(serverReady, { url: listener.url, token: listener.token })
+    yield* Effect.promise(() => lanAccess.attach({ url: listener.url, token: listener.token }))
+    logger.log("sidecar listeners ready", {
+      loopback: listener.status.loopback.url,
+      lan: listener.status.lan.enabled,
     })
-    yield* Effect.promise(() => lanAccess.attach({ url, username: "opencode", password }))
 
     if (process.platform === "win32") {
       void wslServers.initialize().catch((error) => logger.error("wsl server initialization failed", error))

@@ -411,8 +411,7 @@ function DesktopRoot(props: { windowState: DesktopWindowState }) {
           variant: "base",
           http: {
             url: data.url,
-            username: data.username ?? undefined,
-            password: data.password ?? undefined,
+            auth: { type: "token", token: data.token },
           },
         })
       }

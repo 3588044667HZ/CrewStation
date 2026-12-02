@@ -2,25 +2,29 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, utilityProcess } from "electron"
 import type { Details } from "electron"
+import type { ListenerSnapshot } from "./listener-status"
 import { getLogger } from "./logging"
 import { getUserShell, loadShellEnv } from "./shell-env"
+import { parseSidecarMessage, type SidecarLanConfig, type SidecarStartCommand } from "./sidecar-protocol"
 import { getStore } from "./store"
 import { DEFAULT_SERVER_URL_KEY } from "./store-keys"
 
 export type HealthCheck = { wait: Promise<void> }
 
-type SidecarMessage =
-  | { type: "ready" }
-  | { type: "stopped" }
-  | { type: "error"; error: { message: string; stack?: string } }
-
-export type SidecarListener = { stop: () => Promise<void> }
+export type LocalServerListener = {
+  url: string
+  token: string
+  status: ListenerSnapshot
+  stop: () => Promise<void>
+}
 
 const SIDECAR_SERVICE_NAME = "opencode server"
 const SIDECAR_START_STALL_TIMEOUT = 60_000
 const SIDECAR_STOP_TIMEOUT = 6_000
 
 type SpawnLocalServerOptions = {
+  token: string
+  lan: false | SidecarLanConfig
   userDataPath: string
   onStdout?: (message: string) => void
   onStderr?: (message: string) => void
@@ -57,12 +61,7 @@ export function preferAppEnv(userDataPath: string) {
   return shellEnv
 }
 
-export async function spawnLocalServer(
-  hostname: string,
-  port: number,
-  password: string,
-  options: SpawnLocalServerOptions,
-) {
+export async function spawnLocalServer(options: SpawnLocalServerOptions) {
   const sidecar = join(dirname(fileURLToPath(import.meta.url)), "sidecar.js")
   const child = utilityProcess.fork(sidecar, [], {
     cwd: process.cwd(),
@@ -90,7 +89,7 @@ export async function spawnLocalServer(
   child.stdout?.on("data", (chunk: Buffer) => options.onStdout?.(chunk.toString("utf8").trimEnd()))
   child.stderr?.on("data", (chunk: Buffer) => options.onStderr?.(chunk.toString("utf8").trimEnd()))
 
-  await new Promise<void>((resolve, reject) => {
+  const started = await new Promise<{ url: string; token: string; status: ListenerSnapshot }>((resolve, reject) => {
     let done = false
     let timeout: NodeJS.Timeout
 
@@ -108,12 +107,14 @@ export async function spawnLocalServer(
       }, SIDECAR_START_STALL_TIMEOUT)
     }
 
-    const onMessage = (message: SidecarMessage) => {
+    const onMessage = (value: unknown) => {
+      const message = parseSidecarMessage(value)
+      if (!message) return
       if (message.type === "ready") {
         if (done) return
         done = true
         cleanup()
-        resolve()
+        resolve({ url: message.url, token: message.token, status: message.status })
         return
       }
       if (message.type === "error") {
@@ -134,18 +135,16 @@ export async function spawnLocalServer(
     refreshTimeout()
     child.postMessage({
       type: "start",
-      hostname,
-      port,
-      password,
+      token: options.token,
+      lan: options.lan,
       userDataPath: options.userDataPath,
-    })
+    } satisfies SidecarStartCommand)
   }).catch((error) => {
     if (!exited) child.kill()
     throw error
   })
 
   const wait = (async () => {
-    const url = `http://${hostname}:${port}`
     let healthy = false
     const gone = exit.promise.then((code) => {
       if (healthy) return
@@ -155,7 +154,7 @@ export async function spawnLocalServer(
     const ready = async () => {
       while (true) {
         await new Promise((resolve) => setTimeout(resolve, 100))
-        if (await checkHealth(url, password)) {
+        if (await checkHealth(started.url, { token: started.token })) {
           healthy = true
           return
         }
@@ -169,6 +168,9 @@ export async function spawnLocalServer(
 
   return {
     listener: {
+      url: started.url,
+      token: started.token,
+      status: started.status,
       stop: () => {
         if (stopping) return stopping
         if (exited) return Promise.resolve()
@@ -186,7 +188,9 @@ export async function spawnLocalServer(
   }
 }
 
-export async function checkHealth(url: string, password?: string | null): Promise<boolean> {
+type HealthAuth = string | { token?: string; username?: string; password?: string } | null
+
+export async function checkHealth(url: string, auth?: HealthAuth): Promise<boolean> {
   let healthUrls: URL[]
   try {
     healthUrls = [new URL("/api/health", url), new URL("/global/health", url)]
@@ -195,9 +199,11 @@ export async function checkHealth(url: string, password?: string | null): Promis
   }
 
   const headers = new Headers()
-  if (password) {
-    const auth = Buffer.from(`opencode:${password}`).toString("base64")
-    headers.set("authorization", `Basic ${auth}`)
+  const credentials = typeof auth === "string" ? { password: auth } : auth
+  if (credentials?.token) {
+    headers.set("authorization", `Bearer ${credentials.token}`)
+  } else if (credentials?.password) {
+    headers.set("authorization", basic(credentials.username ?? "opencode", credentials.password))
   }
 
   for (const healthUrl of healthUrls) {
@@ -211,6 +217,10 @@ export async function checkHealth(url: string, password?: string | null): Promis
     } catch {}
   }
   return false
+}
+
+function basic(username: string, password: string) {
+  return `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`
 }
 
 function createSidecarEnv(): Record<string, string> {
