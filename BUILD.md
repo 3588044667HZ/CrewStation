@@ -148,3 +148,7 @@
 | 2026-12-01 22:08 | 261201-2208-24990e4-dirty | 24990e4 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-2208-24990e4-dirty | - |
 | 2026-12-01 22:13 | 261201-2213-24990e4-dirty | 24990e4 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261201-2213-24990e4-dirty | - |
 | 2026-12-01 22:17 | 261201-2213-24990e4-dirty | 24990e4 | fix(app): load Home sessions from V1 /experimental/session instead of removed V2 /api/session; restore project session discovery | 261201-2213-24990e4-dirty | 261201-2213-24990e4-dirty |
+| 2026-12-01 22:56 | 261201-2256-075f958-dirty | 075f958 | chore(build): record V1 home session loading fix | 261201-2256-075f958-dirty | 261201-2256-075f958-dirty |
+| 2026-12-02 09:17 | 261202-0917-075f958-dirty | 075f958 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0917-075f958-dirty | - |
+| 2026-12-02 09:26 | 261202-0926-075f958-dirty | 075f958 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0926-075f958-dirty | - |
+| 2026-12-02 09:32 | 261202-0932-7d039df-dirty | 7d039df | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-0932-7d039df-dirty | - |
