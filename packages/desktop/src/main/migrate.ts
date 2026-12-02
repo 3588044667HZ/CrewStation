@@ -4,9 +4,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { CHANNEL } from "./constants"
+import { tauriAppIds } from "./identity"
 import { getStore } from "./store"
 
 const TAURI_MIGRATED_KEY = "tauriMigrated"
+const TAURI_MIGRATED_SOURCES_KEY = "tauriMigrationSources"
 
 // Resolve the directory where Tauri stored its .dat files for the given app identifier.
 // Mirrors Tauri's AppLocalData / AppData resolution per OS.
@@ -19,16 +21,6 @@ function tauriDir(id: string) {
     default:
       return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), id)
   }
-}
-
-// The Tauri app identifier changes between dev/beta/prod builds.
-const TAURI_APP_IDS: Record<string, string> = {
-  dev: "ai.opencode.desktop.dev",
-  beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
-}
-function tauriAppId() {
-  return app.isPackaged ? TAURI_APP_IDS[CHANNEL] : "ai.opencode.desktop.dev"
 }
 
 // Migrate a single Tauri .dat file into the corresponding electron-store.
@@ -66,26 +58,54 @@ function migrateFile(datPath: string, filename: string) {
   log.log("tauri migration: migrated", filename, "→", storeName, { migrated, skipped })
 }
 
+function migratedSources(store: ReturnType<typeof getStore>) {
+  const value = store.get(TAURI_MIGRATED_SOURCES_KEY)
+  if (!Array.isArray(value)) return [] as string[]
+  return value.filter((id): id is string => typeof id === "string" && id.length > 0)
+}
+
 export function migrate() {
-  if (getStore().get(TAURI_MIGRATED_KEY)) {
-    log.log("tauri migration: already done, skipping")
-    return
+  const store = getStore()
+  const ids = tauriAppIds(CHANNEL, app.isPackaged)
+  const legacyId = ids[1]
+  const sources = new Set(migratedSources(store))
+
+  // Old builds only recorded a boolean after migrating the legacy Tauri id.
+  // Keep that data readable and only check the new id on the next launch.
+  if (store.get(TAURI_MIGRATED_KEY) === true && sources.size === 0) sources.add(legacyId)
+
+  let migrated = false
+  for (const id of ids) {
+    if (sources.has(id)) {
+      log.log("tauri migration: source already done", { id })
+      continue
+    }
+
+    const dir = tauriDir(id)
+    log.log("tauri migration: starting", { dir, id })
+    if (!existsSync(dir)) {
+      log.log("tauri migration: no tauri data directory found, nothing to migrate", { id })
+      continue
+    }
+
+    for (const filename of readdirSync(dir)) {
+      if (!filename.endsWith(".dat")) continue
+      migrateFile(join(dir, filename), filename)
+    }
+
+    sources.add(id)
+    migrated = true
+    log.log("tauri migration: source complete", { id })
   }
 
-  const dir = tauriDir(tauriAppId())
-  log.log("tauri migration: starting", { dir })
-
-  if (!existsSync(dir)) {
-    log.log("tauri migration: no tauri data directory found, nothing to migrate")
-    getStore().set(TAURI_MIGRATED_KEY, true)
-    return
+  const previousSources = migratedSources(store)
+  if (
+    migrated ||
+    previousSources.length !== sources.size ||
+    previousSources.some((id) => !sources.has(id)) ||
+    store.get(TAURI_MIGRATED_KEY) !== true
+  ) {
+    store.set(TAURI_MIGRATED_SOURCES_KEY, [...sources])
+    store.set(TAURI_MIGRATED_KEY, true)
   }
-
-  for (const filename of readdirSync(dir)) {
-    if (!filename.endsWith(".dat")) continue
-    migrateFile(join(dir, filename), filename)
-  }
-
-  log.log("tauri migration: complete")
-  getStore().set(TAURI_MIGRATED_KEY, true)
 }

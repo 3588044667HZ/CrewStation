@@ -162,3 +162,4 @@
 | 2026-12-02 18:39 | 261202-1839-26e6b1d-dirty | 26e6b1d | feat(script): build:server 构建 standalone server（嵌入 Web UI）+ Windows 启动器；输出 dist-server | 261202-1839-26e6b1d-dirty | - |
 | 2026-12-02 19:11 | crewstation-slice-c1-manual | - | feat(config): add CREWSTATION env/config compatibility readers with OPENCODE fallbacks | not built | not built |
 | 2026-12-02 19:21 | crewstation-slice-c2-manual | - | feat(core): resolve CrewStation XDG data roots with legacy OpenCode fallback and CREWSTATION_TEST_HOME alias | not built | not built |
+| 2026-12-02 19:42 | crewstation-slice-d-manual | - | feat(desktop): migrate to CrewStation app ids with legacy userData and deep-link compatibility | not built | not built |

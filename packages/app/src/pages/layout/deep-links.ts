@@ -1,7 +1,10 @@
 export const deepLinkEvent = "opencode:deep-link"
 
+const schemes = new Set(["opencode", "crewstation"])
+
 const parseUrl = (input: string) => {
-  if (!input.startsWith("opencode://")) return
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(input)?.[1]
+  if (!scheme || !schemes.has(scheme.toLowerCase())) return
   if (typeof URL.canParse === "function" && !URL.canParse(input)) return
   try {
     return new URL(input)

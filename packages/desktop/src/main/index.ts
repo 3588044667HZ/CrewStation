@@ -45,21 +45,13 @@ import { createWslServersController } from "./wsl/servers"
 import { registerWslIpcHandlers } from "./wsl/ipc"
 import { spawnWslSidecar } from "./wsl/sidecar"
 import { migrate } from "./migrate"
+import { collectDeepLinks, activeDesktopAppId, activeLegacyDesktopAppId, APP_NAMES, isDeepLinkURL, PROTOCOL_SCHEMES } from "./identity"
+import { configureLegacyUserData, migrateLegacyUserData } from "./legacy-user-data"
 import { cleanupStoreFiles } from "./store-cleanup"
 import { setNativeTranslations } from "./native-translations"
 import { createLanAccess, type LanAccessController } from "./lan"
 import { getStore } from "./store"
 
-const APP_NAMES = {
-  dev: "CrewStation Dev",
-  beta: "CrewStation Beta",
-  prod: "CrewStation",
-} as const
-const APP_IDS = {
-  dev: "ai.opencode.desktop.dev",
-  beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
-} as const
 const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
@@ -67,7 +59,7 @@ let logger: ReturnType<typeof initLogging>
 let server: LocalServerListener | null = null
 let lanAccessController: LanAccessController | undefined
 
-const pendingDeepLinks: string[] = []
+const pendingDeepLinks: string[] = collectDeepLinks(process.argv)
 
 function useEnvProxy() {
   try {
@@ -121,7 +113,8 @@ const main = Effect.gen(function* () {
     process.chdir(homedir())
   } catch {}
 
-  const appId = app.isPackaged ? APP_IDS[CHANNEL] : "ai.opencode.desktop.dev"
+  const appId = activeDesktopAppId(CHANNEL, app.isPackaged)
+  const legacyAppId = activeLegacyDesktopAppId(CHANNEL, app.isPackaged)
   const onboardingTestRoot = ((): string | undefined => {
     if (!TEST_ONBOARDING) return
 
@@ -139,13 +132,20 @@ const main = Effect.gen(function* () {
   })()
   app.setName(app.isPackaged ? APP_NAMES[CHANNEL] : "CrewStation Dev")
   app.setAppUserModelId(appId)
-  app.setPath(
-    "userData",
-    onboardingTestRoot ? join(onboardingTestRoot, "desktop") : join(app.getPath("appData"), appId),
-  )
+  const appData = app.getPath("appData")
+  const userData = onboardingTestRoot ? join(onboardingTestRoot, "desktop") : join(appData, appId)
+  const legacyUserData = onboardingTestRoot ? undefined : join(appData, legacyAppId)
+  app.setPath("userData", userData)
   if (onboardingTestRoot) app.setPath("sessionData", join(onboardingTestRoot, "session"))
-  initializeOldLayoutEligibility(app.getPath("userData"))
+  // Migrate before any store, window, draft, log, or crashpad path touches the
+  // new userData directory. The legacy directory is copied from, never moved.
+  const legacyMigration = legacyUserData
+    ? migrateLegacyUserData({ current: userData, legacy: [legacyUserData] })
+    : undefined
+  configureLegacyUserData(legacyUserData ? [legacyUserData] : [])
+  initializeOldLayoutEligibility(app.getPath("userData"), legacyUserData ? [legacyUserData] : [])
   logger = initLogging()
+  if (legacyMigration) logger.log("legacy user data migration", legacyMigration)
   initCrashReporter()
 
   const wslServers = createWslServersController(
@@ -204,7 +204,7 @@ const main = Effect.gen(function* () {
   const shellEnv = preferAppEnv(app.getPath("userData"))
 
   app.on("second-instance", (_event: Event, argv: string[]) => {
-    const urls = argv.filter((arg: string) => arg.startsWith("opencode://"))
+    const urls = collectDeepLinks(argv)
     if (urls.length) {
       logger.log("deep link received via second-instance", { urls })
       emitDeepLinks(urls)
@@ -218,6 +218,10 @@ const main = Effect.gen(function* () {
 
   app.on("open-url", (event: Event, url: string) => {
     event.preventDefault()
+    if (!isDeepLinkURL(url)) {
+      logger.warn("ignored unknown deep link", { url })
+      return
+    }
     logger.log("deep link received via open-url", { url })
     emitDeepLinks([url])
   })
@@ -281,7 +285,7 @@ const main = Effect.gen(function* () {
       }),
     ),
   )
-  app.setAsDefaultProtocolClient("opencode")
+  for (const scheme of PROTOCOL_SCHEMES) app.setAsDefaultProtocolClient(scheme)
   registerRendererProtocol()
   setDockIcon()
   const updater = setupAutoUpdater(stopSidecars)

@@ -1,9 +1,10 @@
+import { APP_IDS } from "../src/main/identity"
 import { resolveChannel } from "./utils"
 
 const arg = process.argv[2]
 const channel = arg === "dev" || arg === "beta" || arg === "prod" ? arg : resolveChannel()
 
-const appId = channel === "prod" ? "ai.opencode.desktop" : `ai.opencode.desktop.${channel}`
+const appId = APP_IDS[channel]
 const productName = channel === "prod" ? "CrewStation" : `CrewStation ${channel.charAt(0).toUpperCase() + channel.slice(1)}`
 const summary = `Personal agent workstation${channel !== "prod" ? ` (${channel})` : ""}`
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 
 import type { Configuration } from "electron-builder"
+import { APP_IDS, LEGACY_APP_IDS, PROTOCOL_SCHEMES, type Channel } from "./src/main/identity"
 
 const execFileAsync = promisify(execFile)
 const require = createRequire(import.meta.url)
@@ -32,9 +33,15 @@ const electronDist = (() => {
 })()
 // The Electron 42 packaging update briefly installed Linux launchers/icons under
 // "opencode-desktop". Keep that hidden desktop entry around so existing GNOME/KDE
-// pins still resolve after the canonical app id changes back to ai.opencode.desktop.
+// pins still resolve after the canonical app id changes to ai.crewstation.desktop.
 const legacyDesktopEntry = path.join(packageDir, "resources", "linux", "opencode-desktop.desktop")
 const legacyDesktopEntryFpm = `${legacyDesktopEntry}=/usr/share/applications/opencode-desktop.desktop`
+
+const legacyDesktopEntryFor = (channel: Channel) => {
+  const appId = LEGACY_APP_IDS[channel]
+  const file = path.join(packageDir, "resources", "linux", `${appId}.desktop`)
+  return `${file}=/usr/share/applications/${appId}.desktop`
+}
 
 const metainfoFpm = (appId: string) =>
   `${path.join(packageDir, "resources", `${appId}.metainfo.xml`)}=/usr/share/metainfo/${appId}.metainfo.xml`
@@ -50,18 +57,12 @@ async function signWindows(configuration: { path: string }) {
   )
 }
 
-const channel = (() => {
+const channel: Channel = (() => {
   const raw = process.env.OPENCODE_CHANNEL
   if (raw === "dev" || raw === "beta" || raw === "prod") return raw
   return "dev"
 })()
-const APP_IDS = {
-  dev: "ai.opencode.desktop.dev",
-  beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
-} as const
-
-const getBase = (appId: string): Configuration => ({
+const getBase = (appId: string, legacyAppId: string): Configuration => ({
   ...(electronDist ? { electronDist } : {}),
   artifactName: "opencode-desktop-${os}-${arch}.${ext}",
   directories: {
@@ -69,8 +70,9 @@ const getBase = (appId: string): Configuration => ({
     buildResources: "resources",
   },
   // Linux launchers are .desktop files, so this is the desktop file name,
-  // not just the app id. For prod, app id "ai.opencode.desktop" becomes
-  // "ai.opencode.desktop.desktop".
+  // not just the app id. For prod, app id "ai.crewstation.desktop" becomes
+  // "ai.crewstation.desktop.desktop". Keep the executable name on the legacy
+  // app id so old /opt/CrewStation launchers keep resolving after upgrades.
   // https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html
   // https://www.electron.build/docs/linux/
   extraMetadata: {
@@ -114,7 +116,7 @@ const getBase = (appId: string): Configuration => ({
   },
   protocols: {
     name: "CrewStation",
-    schemes: ["opencode"],
+    schemes: [...PROTOCOL_SCHEMES],
   },
   win: {
     icon: `resources/icons/icon.ico`,
@@ -133,12 +135,12 @@ const getBase = (appId: string): Configuration => ({
   linux: {
     icon: `resources/icons`,
     category: "Development",
-    executableName: appId,
+    executableName: legacyAppId,
     desktop: {
       entry: {
         // Match the installed .desktop file and hicolor icon basename so
         // Linux shells can associate the running Electron window with its launcher.
-        StartupWMClass: appId,
+        StartupWMClass: legacyAppId,
       },
     },
     target: ["AppImage", "deb", "rpm"],
@@ -147,7 +149,8 @@ const getBase = (appId: string): Configuration => ({
 
 function getConfig() {
   const appId = APP_IDS[channel]
-  const base = getBase(appId)
+  const legacyAppId = LEGACY_APP_IDS[channel]
+  const base = getBase(appId, legacyAppId)
 
   switch (channel) {
     case "dev": {
@@ -155,8 +158,8 @@ function getConfig() {
         ...base,
         appId,
         productName: "CrewStation Dev",
-        deb: { fpm: [metainfoFpm(appId)] },
-        rpm: { packageName: "opencode-dev", fpm: [metainfoFpm(appId)] },
+        deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel)] },
+        rpm: { packageName: "opencode-dev", fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel)] },
       }
     }
     case "beta": {
@@ -164,9 +167,9 @@ function getConfig() {
         ...base,
         appId,
         productName: "CrewStation Beta",
-        protocols: { name: "CrewStation Beta", schemes: ["opencode"] },
-        deb: { fpm: [metainfoFpm(appId)] },
-        rpm: { packageName: "opencode-beta", fpm: [metainfoFpm(appId)] },
+        protocols: { name: "CrewStation Beta", schemes: [...PROTOCOL_SCHEMES] },
+        deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel)] },
+        rpm: { packageName: "opencode-beta", fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel)] },
       }
     }
     case "prod": {
@@ -174,9 +177,9 @@ function getConfig() {
         ...base,
         appId,
         productName: "CrewStation",
-        protocols: { name: "CrewStation", schemes: ["opencode"] },
-        deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
-        rpm: { packageName: "opencode", fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
+        protocols: { name: "CrewStation", schemes: [...PROTOCOL_SCHEMES] },
+        deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel), legacyDesktopEntryFpm] },
+        rpm: { packageName: "opencode", fpm: [metainfoFpm(appId), legacyDesktopEntryFor(channel), legacyDesktopEntryFpm] },
       }
     }
   }

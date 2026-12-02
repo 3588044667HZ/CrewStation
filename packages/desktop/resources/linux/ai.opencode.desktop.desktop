@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=CrewStation
+Exec=/opt/CrewStation/ai.opencode.desktop %U
+Terminal=false
+Type=Application
+Icon=ai.opencode.desktop
+StartupWMClass=ai.opencode.desktop
+NoDisplay=true
+Comment=Personal agent workstation
+Categories=Development;

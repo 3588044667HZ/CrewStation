@@ -4,13 +4,13 @@ import type { Configuration } from "electron-builder"
 const legacyDesktopEntry = "resources/linux/opencode-desktop.desktop"
 
 const channels = [
-  { channel: "dev", appId: "ai.opencode.desktop.dev" },
-  { channel: "beta", appId: "ai.opencode.desktop.beta" },
-  { channel: "prod", appId: "ai.opencode.desktop" },
+  { channel: "dev", appId: "ai.crewstation.desktop.dev", legacyAppId: "ai.opencode.desktop.dev" },
+  { channel: "beta", appId: "ai.crewstation.desktop.beta", legacyAppId: "ai.opencode.desktop.beta" },
+  { channel: "prod", appId: "ai.crewstation.desktop", legacyAppId: "ai.opencode.desktop" },
 ] as const
 
 for (const channel of channels) {
-  test(`uses one Linux desktop identity for ${channel.channel}`, async () => {
+  test(`uses the CrewStation app id with a legacy executable for ${channel.channel}`, async () => {
     const previous = process.env.OPENCODE_CHANNEL
     process.env.OPENCODE_CHANNEL = channel.channel
 
@@ -22,10 +22,27 @@ for (const channel of channels) {
 
     expect(config.appId).toBe(channel.appId)
     expect(config.extraMetadata?.desktopName).toBe(`${channel.appId}.desktop`)
-    expect(config.linux?.executableName).toBe(channel.appId)
-    expect(config.linux?.desktop?.entry?.StartupWMClass).toBe(channel.appId)
+    expect(config.linux?.executableName).toBe(channel.legacyAppId)
+    expect(config.linux?.desktop?.entry?.StartupWMClass).toBe(channel.legacyAppId)
+    expect(config.protocols?.schemes).toEqual(["crewstation", "opencode"])
     expect(config.deb?.fpm).toContainEqual(expect.stringContaining(`/usr/share/metainfo/${channel.appId}.metainfo.xml`))
     expect(config.rpm?.fpm).toContainEqual(expect.stringContaining(`/usr/share/metainfo/${channel.appId}.metainfo.xml`))
+    expect(config.deb?.fpm).toContainEqual(
+      expect.stringContaining(`/usr/share/applications/${channel.legacyAppId}.desktop`),
+    )
+    expect(config.rpm?.fpm).toContainEqual(
+      expect.stringContaining(`/usr/share/applications/${channel.legacyAppId}.desktop`),
+    )
+  })
+}
+
+for (const channel of channels) {
+  test(`keeps a hidden legacy launcher for ${channel.channel}`, async () => {
+    const desktop = await Bun.file(`resources/linux/${channel.legacyAppId}.desktop`).text()
+    expect(desktop).toContain(`Exec=/opt/CrewStation/${channel.legacyAppId} %U`)
+    expect(desktop).toContain(`Icon=${channel.legacyAppId}`)
+    expect(desktop).toContain(`StartupWMClass=${channel.legacyAppId}`)
+    expect(desktop).toContain("NoDisplay=true")
   })
 }
 

@@ -41,6 +41,13 @@ const session = (input: Partial<Session> & Pick<Session, "id" | "directory">) =>
 describe("layout deep links", () => {
   test("parses open-project deep links", () => {
     expect(parseDeepLink("opencode://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
+    expect(parseDeepLink("crewstation://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
+  })
+
+  test("keeps legacy and CrewStation schemes equivalent", () => {
+    expect(parseDeepLink("OPENCODE://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
+    expect(parseDeepLink("CrewStation://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
+    expect(parseDeepLink("crewstation:open-project?directory=/tmp/demo")).toBeUndefined()
   })
 
   test("ignores non-project deep links", () => {

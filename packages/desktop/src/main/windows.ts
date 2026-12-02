@@ -14,6 +14,7 @@ import { PINCH_ZOOM_ENABLED_KEY, WINDOW_IDS_KEY } from "./store-keys"
 import { createUnresponsiveSampler } from "./unresponsive"
 import { nativeT } from "./native-translations"
 import { createWindowRegistry } from "./window-registry"
+import { resolveWindowStatePath } from "./legacy-user-data"
 import { safeWindowURL } from "./window-state"
 import { resolveExternalURL, resolveLocalFilePath } from "./external-url"
 
@@ -208,7 +209,7 @@ export function createMainWindow(
   options: { route?: string; compact?: boolean; persist?: boolean } = {},
 ) {
   const state = windowState({
-    file: windowStateFile(id),
+    file: resolveWindowStatePath(app.getPath("userData"), id),
     defaultWidth: options.compact ? 720 : 1280,
     defaultHeight: options.compact ? 820 : 800,
   })

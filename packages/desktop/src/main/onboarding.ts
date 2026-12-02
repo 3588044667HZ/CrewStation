@@ -9,12 +9,14 @@ import { hasExistingAppState } from "./install-state"
 
 const DEFAULT_PROJECT_DIR = "Default Project"
 
-export function initializeOldLayoutEligibility(userDataPath: string) {
-  const entries = existsSync(userDataPath) ? readdirSync(userDataPath, { withFileTypes: true }) : []
+export function initializeOldLayoutEligibility(userDataPath: string, legacyUserDataPaths: readonly string[] = []) {
   const store = getStore()
   const current = store.get(OLD_LAYOUT_ELIGIBLE_KEY)
   if (typeof current === "boolean") return current
 
+  const entries = [userDataPath, ...legacyUserDataPaths].flatMap((path) =>
+    existsSync(path) ? readdirSync(path, { withFileTypes: true }) : [],
+  )
   const eligible = hasExistingAppState(entries)
   store.set(OLD_LAYOUT_ELIGIBLE_KEY, eligible)
   return eligible
