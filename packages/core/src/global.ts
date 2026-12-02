@@ -1,22 +1,37 @@
 import path from "path"
 import fs from "fs/promises"
+import { statSync } from "fs"
 import { xdgData, xdgCache, xdgConfig, xdgState } from "xdg-basedir"
 import os from "os"
 import { Context, Effect, Layer } from "effect"
 import { Flock } from "./util/flock"
 import { Flag } from "./flag/flag"
+import { Identity } from "./identity"
 import { makeGlobalNode } from "./effect/app-node"
 
-const app = "opencode"
-const data = path.join(xdgData!, app)
-const cache = path.join(xdgCache!, app)
-const config = path.join(xdgConfig!, app)
-const state = path.join(xdgState!, app)
-const tmp = path.join(os.tmpdir(), app)
+const app = "crewstation"
+const legacyApp = "opencode"
+
+// Existing installs must keep their data, so resolve each base root on its own:
+// prefer the CrewStation directory when present, otherwise reuse the legacy
+// directory. Only when neither exists do we fall back to the new name.
+function resolveAppRoot(base: string) {
+  const current = path.join(base, app)
+  if (statSync(current, { throwIfNoEntry: false })?.isDirectory()) return current
+  const legacy = path.join(base, legacyApp)
+  if (statSync(legacy, { throwIfNoEntry: false })?.isDirectory()) return legacy
+  return current
+}
+
+const data = resolveAppRoot(xdgData!)
+const cache = resolveAppRoot(xdgCache!)
+const config = resolveAppRoot(xdgConfig!)
+const state = resolveAppRoot(xdgState!)
+const tmp = resolveAppRoot(os.tmpdir())
 
 const paths = {
   get home() {
-    return process.env.OPENCODE_TEST_HOME ?? os.homedir()
+    return Identity.env("TEST_HOME") ?? os.homedir()
   },
   data,
   bin: path.join(cache, "bin"),
