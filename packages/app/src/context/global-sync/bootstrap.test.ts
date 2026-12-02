@@ -89,7 +89,6 @@ describe("bootstrapDirectory", () => {
         },
         permission: { list: async () => ({ data: [] }) },
         question: { list: async () => ({ data: [] }) },
-        v2: { reference: { list: async () => ({ data: { data: [] } }) } },
         mcp: {
           status: async () => {
             mcpReads.push("status")
@@ -106,6 +105,7 @@ describe("bootstrapDirectory", () => {
         },
         provider: { list: async () => ({ data: { all: [], connected: [], default: {} } }) },
       } as unknown as OpencodeClient,
+      reference: { list: async () => [] },
       store,
       setStore,
       vcsCache: { setStore() {} } as unknown as VcsCache,
@@ -218,17 +218,18 @@ describe("query keys", () => {
     expect(result.map((project) => project.id)).toEqual(["a", "b"])
   })
 
-  test("loads references from the legacy endpoint", async () => {
-    const sdk = {
-      v2: {
-        reference: {
-          list: async () => ({ data: { data: [{ name: "AGENTS.md", path: "/repo/AGENTS.md" }] } }),
-        },
+  test("loads references through the V1 reference API for the requested directory", async () => {
+    const calls: Array<string | undefined> = []
+    const reference: Parameters<typeof loadReferencesQuery>[2] = {
+      list: async (input) => {
+        calls.push(input?.location?.directory)
+        return [{ name: "AGENTS.md", path: "/repo/AGENTS.md", source: { type: "local", path: "/repo/AGENTS.md" } }]
       },
-    } as unknown as OpencodeClient
+    }
 
-    const result = await new QueryClient().fetchQuery(loadReferencesQuery(ServerScope.local, "/repo", sdk))
+    const result = await new QueryClient().fetchQuery(loadReferencesQuery(ServerScope.local, "/repo", reference))
 
     expect(result).toHaveLength(1)
+    expect(calls).toEqual(["/repo"])
   })
 })

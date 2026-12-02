@@ -1,8 +1,29 @@
-import type { AgentPartInput, FilePartInput, OpencodeClient, Session, TextPartInput } from "@opencode-ai/sdk/v2/client"
+import type {
+  AgentPartInput,
+  BackupConfigureInput,
+  BackupRunResult,
+  BackupSnapshotSummary,
+  BackupStatus,
+  FilePartInput,
+  OpencodeClient,
+  ReferenceInfo,
+  Session,
+  TextPartInput,
+} from "@opencode-ai/sdk/v2/client"
 import type { ModelRef, TokenUsageInfo } from "./session-message-types"
 
 type LegacyClient = OpencodeClient
 type LegacyFor = (directory?: string) => LegacyClient
+
+export type ServerApiRequestInput = {
+  path: string
+  method?: "GET" | "POST" | "PATCH" | "DELETE"
+  query?: Record<string, string | number | boolean | undefined>
+  body?: unknown
+  directory?: string
+}
+
+export type ServerApiRequest = (input: ServerApiRequestInput) => Promise<unknown>
 
 export type SessionInfo = {
   id: string
@@ -329,11 +350,21 @@ export type ServerApi = {
     reply: (input: QuestionReplyInput) => Promise<void>
     reject: (input: QuestionRejectInput) => Promise<void>
   }
+  readonly reference: {
+    list: (input?: { location?: { directory?: string } }) => Promise<ReferenceInfo[]>
+  }
+  readonly backup: {
+    status: () => Promise<BackupStatus>
+    run: () => Promise<BackupRunResult>
+    snapshots: (input?: { limit?: number }) => Promise<BackupSnapshotSummary[]>
+    configure: (input: BackupConfigureInput) => Promise<BackupStatus>
+  }
 }
 
 type ServerApiInput = {
   legacy: LegacyFor
   directory?: string
+  request?: ServerApiRequest
 }
 function mime(uri: string) {
   const match = /^data:([^;,]+)/.exec(uri)
@@ -375,6 +406,18 @@ export function createServerApi(input: ServerApiInput): ServerApi {
     },
     data,
   })
+  const request = async <T>(value: ServerApiRequestInput) => {
+    if (!input.request) throw new Error("Server request adapter is not configured")
+    return (await input.request(value)) as T
+  }
+  // V1 routes return payloads directly; accept a bare data wrapper as well so
+  // older location-wrapped responses keep working during rollout.
+  const unwrap = <T>(value: unknown): T => {
+    if (value && typeof value === "object" && !Array.isArray(value) && "data" in value) {
+      return (value as { data: T }).data
+    }
+    return value as T
+  }
 
   return {
     session: {
@@ -708,6 +751,32 @@ export function createServerApi(input: ServerApiInput): ServerApi {
       },
       async reject(value: QuestionRejectInput) {
         await legacy().question.reject({ requestID: value.requestID })
+      },
+    },
+    reference: {
+      async list(value) {
+        const result = await request<ReferenceInfo[]>({
+          path: "/reference",
+          directory: directory(value?.location),
+        })
+        if (Array.isArray(result)) return result
+        return unwrap<ReferenceInfo[]>(result) ?? []
+      },
+    },
+    backup: {
+      async status() {
+        return unwrap<BackupStatus>(await request({ path: "/backup/status" }))
+      },
+      async run() {
+        return unwrap<BackupRunResult>(await request({ path: "/backup/run", method: "POST" }))
+      },
+      async snapshots(value) {
+        return unwrap<BackupSnapshotSummary[]>(
+          await request({ path: "/backup/snapshots", query: { limit: value?.limit } }),
+        )
+      },
+      async configure(value) {
+        return unwrap<BackupStatus>(await request({ path: "/backup/configure", method: "POST", body: value }))
       },
     },
   }

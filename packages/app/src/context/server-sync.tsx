@@ -44,6 +44,7 @@ import { createRefCountMap } from "@/utils/refcount"
 import { useGlobal } from "./global"
 import { ServerConnection, useServer } from "./server"
 import type { ServerScope } from "@/utils/server-scope"
+import type { ServerApi } from "@/utils/server-api"
 import { createHomeSessionIndexCache } from "./global-sync/home-session-index"
 import { persisted } from "@/utils/persist"
 import type { McpResource, McpServer } from "./global-sync/types"
@@ -162,6 +163,7 @@ function makeQueryOptionsApi(
   scope: ServerScope,
   serverSDK: () => OpencodeClient,
   sdkFor: (dir: PathKey) => OpencodeClient,
+  reference: ServerApi["reference"],
 ) {
   return {
     globalConfig: () => loadGlobalConfigQuery(scope, serverSDK()),
@@ -171,7 +173,7 @@ function makeQueryOptionsApi(
     path: (directory: PathKey | null) =>
       loadPathQuery(scope, directory, directory ? sdkFor(directory) : serverSDK()),
     agents: (directory: PathKey) => loadAgentsQuery(scope, directory, sdkFor(directory)),
-    references: (directory: PathKey) => loadReferencesQuery(scope, directory, sdkFor(directory)),
+    references: (directory: PathKey) => loadReferencesQuery(scope, directory, reference),
     mcp: (directory: PathKey) => loadMcpQuery(scope, directory, sdkFor(directory)),
     mcpResources: (directory: PathKey) => loadMcpResourcesQuery(scope, directory, sdkFor(directory)),
     lsp: (directory: PathKey) => loadLspQuery(scope, directory, sdkFor(directory)),
@@ -203,7 +205,12 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   }
 
   const session = createServerSession(serverSDK.client)
-  const queryOptionsApi = makeQueryOptionsApi(serverSDK.scope, () => serverSDK.client, sdkFor)
+  const queryOptionsApi = makeQueryOptionsApi(
+    serverSDK.scope,
+    () => serverSDK.client,
+    sdkFor,
+    serverSDK.api.reference,
+  )
 
   const [configQuery, providerQuery, pathQuery] = useQueries(() => ({
     queries: [queryOptionsApi.globalConfig(), queryOptionsApi.providers(null), queryOptionsApi.path(null)],
@@ -484,6 +491,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
           provider: globalStore.provider,
         },
         sdk,
+        reference: serverSDK.api.reference,
         store: child[0],
         setStore: child[1],
         vcsCache: cache,

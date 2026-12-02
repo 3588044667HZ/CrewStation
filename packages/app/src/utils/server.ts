@@ -1,5 +1,6 @@
 import { createOpencodeClient } from "@opencode-ai/sdk/v2/client"
 import type { ServerConnection } from "@/context/server"
+import type { ServerApiRequest } from "@/utils/server-api"
 import { decode64 } from "@/utils/base64"
 
 export function authTokenFromCredentials(input: { username?: string; password: string }) {
@@ -14,6 +15,38 @@ export function authFromToken(token: string | null) {
   return {
     username: decoded.slice(0, separator) || "opencode",
     password: decoded.slice(separator + 1),
+  }
+}
+
+export function createServerRequest(
+  server: ServerConnection.HttpBase,
+  fetcher: typeof globalThis.fetch = globalThis.fetch,
+): ServerApiRequest {
+  return async (input) => {
+    const url = new URL(input.path, server.url)
+    for (const [key, value] of Object.entries(input.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(key, String(value))
+    }
+    const headers: Record<string, string> = {}
+    if (input.directory) headers["x-opencode-directory"] = encodeURIComponent(input.directory)
+    if (server.password) {
+      headers.Authorization = `Basic ${authTokenFromCredentials({
+        username: server.username,
+        password: server.password,
+      })}`
+    }
+    if (input.body !== undefined) headers["Content-Type"] = "application/json"
+    const response = await fetcher(url, {
+      method: input.method ?? "GET",
+      headers,
+      body: input.body === undefined ? undefined : JSON.stringify(input.body),
+    })
+    if (!response.ok) {
+      const message = await response.text().catch(() => "")
+      throw new Error(message || `Request failed with status ${response.status}`)
+    }
+    if (response.status === 204) return undefined
+    return response.json()
   }
 }
 

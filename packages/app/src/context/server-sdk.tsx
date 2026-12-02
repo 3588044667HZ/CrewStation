@@ -3,8 +3,8 @@ import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createGlobalEmitter } from "@solid-primitives/event-bus"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { type Accessor, batch, createMemo, onCleanup, onMount } from "solid-js"
-import { createSdkForServer } from "@/utils/server"
-import { createServerApi, type ServerApi } from "@/utils/server-api"
+import { createServerRequest, createSdkForServer } from "@/utils/server"
+import { createServerApi, type ServerApi, type ServerApiRequest } from "@/utils/server-api"
 import { useLanguage } from "./language"
 import { usePlatform } from "./platform"
 import { ServerConnection, useServer } from "./server"
@@ -86,6 +86,7 @@ type ServerSDKBase = {
   url: string
   client: ReturnType<typeof createSdkForServer>
   api: ServerApi
+  request: ServerApiRequest
   event: {
     on: ServerEventEmitter["on"]
     listen: ServerEventEmitter["listen"]
@@ -266,7 +267,8 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
       throwOnError: true,
       directory,
     })
-  const api = createServerApi({ legacy })
+  const request = createServerRequest(server.http, platform.fetch ?? globalThis.fetch)
+  const api = createServerApi({ legacy, request })
 
   return {
     server,
@@ -274,6 +276,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
     url: server.http.url,
     client: sdk,
     api,
+    request,
     event: {
       on: emitter.on.bind(emitter),
       listen: emitter.listen.bind(emitter),
@@ -342,6 +345,7 @@ function createDirSdkContext(directory: string, serverSDK: ServerSDKBase) {
     api: createServerApi({
       legacy: (next) => serverSDK.createClient({ directory: next ?? directory, throwOnError: true }),
       directory,
+      request: serverSDK.request,
     }),
     event: emitter,
     get url() {

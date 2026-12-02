@@ -23,6 +23,7 @@ import { QueryClient, queryOptions } from "@tanstack/solid-query"
 import { loadMcpQuery, loadMcpResourcesQuery } from "../server-sync"
 import { NormalizedProviderListResponse } from "@opencode-ai/session-ui/context"
 import { ScopedKey, type ServerScope } from "@/utils/server-scope"
+import type { ServerApi } from "@/utils/server-api"
 import { normalizeSessionInfo } from "@/utils/session"
 
 type GlobalStore = {
@@ -215,13 +216,14 @@ export const loadPathQuery = (scope: ServerScope, directory: string | null, sdk:
     },
   })
 
-export const loadReferencesQuery = (scope: ServerScope, directory: string, sdk: OpencodeClient) =>
+export const loadReferencesQuery = (
+  scope: ServerScope,
+  directory: string,
+  reference: ServerApi["reference"],
+) =>
   queryOptions<ReferenceInfo[]>({
     queryKey: [scope, directory, "references"] as const,
-    queryFn: () =>
-      retry(async () => {
-        return (await sdk.v2.reference.list()).data?.data ?? []
-      }).catch(() => []),
+    queryFn: () => retry(() => reference.list({ location: { directory } })).catch(() => []),
     placeholderData: [],
   })
 
@@ -230,6 +232,7 @@ export async function bootstrapDirectory(input: {
   scope: ServerScope
   mcp: boolean
   sdk: OpencodeClient
+  reference: ServerApi["reference"]
   store: Store<State>
   setStore: SetStoreFunction<State>
   vcsCache: VcsCache
@@ -316,7 +319,7 @@ export async function bootstrapDirectory(input: {
       input.mcp &&
         (() =>
           loadCommands(input.directory, input.sdk).then((commands) => input.setStore("command", commands))),
-      () => input.queryClient.fetchQuery(loadReferencesQuery(input.scope, input.directory, input.sdk)),
+      () => input.queryClient.fetchQuery(loadReferencesQuery(input.scope, input.directory, input.reference)),
       () =>
         retry(() =>
           (async () => {

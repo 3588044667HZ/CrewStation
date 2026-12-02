@@ -19,22 +19,10 @@ export const SettingsBackupV2: Component = () => {
 
   const controller = createBackupSettingsController({
     api: {
-      status: () =>
-        serverSDK()
-          .client.v2.backup.status({ throwOnError: true })
-          .then((result) => result.data),
-      run: () =>
-        serverSDK()
-          .client.v2.backup.run({ throwOnError: true })
-          .then((result) => result.data),
-      snapshots: (input) =>
-        serverSDK()
-          .client.v2.backup.snapshots({ limit: input?.limit }, { throwOnError: true })
-          .then((result) => result.data),
-      configure: (input) =>
-        serverSDK()
-          .client.v2.backup.configure({ backupConfigureInput: input }, { throwOnError: true })
-          .then((result) => result.data),
+      status: () => serverSDK().api.backup.status(),
+      run: () => serverSDK().api.backup.run(),
+      snapshots: (input) => serverSDK().api.backup.snapshots({ limit: input?.limit }),
+      configure: (input) => serverSDK().api.backup.configure(input),
     },
   })
 

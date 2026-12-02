@@ -1,13 +1,26 @@
 import { describe, expect, test } from "bun:test"
-import { createSdkForServer } from "./server"
+import type {
+  BackupRunResult,
+  BackupSnapshotSummary,
+  BackupStatus,
+  ReferenceInfo,
+} from "@opencode-ai/sdk/v2/client"
+import { createSdkForServer, createServerRequest } from "./server"
 import { createServerApi } from "./server-api"
 
-function setup(responses?: { vcs?: { branch: string; default_branch: string } }) {
+function setup(responses?: {
+  vcs?: { branch: string; default_branch: string }
+  reference?: ReferenceInfo[]
+  backupStatus?: BackupStatus
+  backupRun?: BackupRunResult
+  backupSnapshots?: BackupSnapshotSummary[]
+}) {
   const requests: Request[] = []
   const fetcher = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init)
       requests.push(request)
+      const path = new URL(request.url).pathname
       if (request.method === "PATCH") {
         return Response.json({
           id: "ses_1",
@@ -21,8 +34,15 @@ function setup(responses?: { vcs?: { branch: string; default_branch: string } })
       }
       if (request.method === "POST" && request.url.endsWith("/prompt_async"))
         return new Response(undefined, { status: 204 })
-      if (request.method === "GET" && new URL(request.url).pathname === "/vcs")
-        return Response.json(responses?.vcs ?? {})
+      if (request.method === "GET" && path === "/vcs") return Response.json(responses?.vcs ?? {})
+      if (request.method === "GET" && path === "/reference") return Response.json(responses?.reference ?? [])
+      if (request.method === "GET" && path === "/backup/status")
+        return Response.json(responses?.backupStatus ?? {})
+      if (request.method === "GET" && path === "/backup/snapshots")
+        return Response.json(responses?.backupSnapshots ?? [])
+      if (request.method === "POST" && path === "/backup/run") return Response.json(responses?.backupRun ?? {})
+      if (request.method === "POST" && path === "/backup/configure")
+        return Response.json(responses?.backupStatus ?? {})
       if (request.method === "GET") return Response.json([])
       return new Response(undefined, { status: 204 })
     },
@@ -32,6 +52,7 @@ function setup(responses?: { vcs?: { branch: string; default_branch: string } })
   const api = createServerApi({
     legacy: (directory) => createSdkForServer({ server, fetch: fetcher, directory, throwOnError: true }),
     directory: "/repo",
+    request: createServerRequest(server, fetcher),
   })
   return { api, requests }
 }
@@ -153,5 +174,56 @@ describe("createServerApi", () => {
     ])
     expect(requests[1]!.headers.get("x-opencode-directory")).toBe("%2Frepo")
     expect(requests[2]!.headers.get("x-opencode-directory")).toBeNull()
+  })
+
+  test("lists references from the V1 reference endpoint for the requested directory", async () => {
+    const reference = [{ name: "docs", path: "/repo/docs", source: { type: "local" as const, path: "/repo/docs" } }]
+    const { api, requests } = setup({ reference })
+
+    expect(await api.reference.list({ location: { directory: "/repo" } })).toEqual(reference)
+
+    expect(new URL(requests[0]!.url).pathname).toBe("/reference")
+    expect(requests[0]!.headers.get("x-opencode-directory")).toBe("%2Frepo")
+  })
+
+  test("drives backup status, run, snapshots, and configure through V1 endpoints", async () => {
+    const backupStatus: BackupStatus = {
+      running: false,
+      configured: true,
+      enabled: true,
+      schedule: "30 3 * * *",
+      retention: 7,
+      tokenConfigured: true,
+      server: "https://backup.example.com",
+      username: "alice",
+    }
+    const backupRun: BackupRunResult = { running: true, skipped: false, durationMs: 0 }
+    const backupSnapshots: BackupSnapshotSummary[] = [
+      { id: "snapshot-1", createdAt: "2026-11-14T03:30:00.000Z", totalBytes: 2048, fileCount: 4 },
+    ]
+    const { api, requests } = setup({ backupStatus, backupRun, backupSnapshots })
+
+    expect(await api.backup.status()).toEqual(backupStatus)
+    expect(await api.backup.run()).toEqual(backupRun)
+    expect(await api.backup.snapshots({ limit: 5 })).toEqual(backupSnapshots)
+    expect(
+      await api.backup.configure({
+        enabled: true,
+        server: "https://backup.example.com",
+        username: "alice",
+        token: "secret",
+        schedule: "30 3 * * *",
+      }),
+    ).toEqual(backupStatus)
+
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      "/backup/status",
+      "/backup/run",
+      "/backup/snapshots",
+      "/backup/configure",
+    ])
+    expect(new URL(requests[2]!.url).searchParams.get("limit")).toBe("5")
+    expect(requests[3]!.headers.get("Content-Type")).toBe("application/json")
+    expect(await requests[3]!.json()).toMatchObject({ server: "https://backup.example.com", token: "secret" })
   })
 })
