@@ -92,8 +92,7 @@ test("hides progress, rings and degrades the queue on failure", async ({ page })
 
 function isPromptRequest(method: string, url: string) {
   if (method !== "POST") return false
-  const path = new URL(url).pathname
-  return path.endsWith(`/session/${sessionID}/prompt_async`) || path.endsWith(`/api/session/${sessionID}/prompt`)
+  return new URL(url).pathname.endsWith(`/session/${sessionID}/prompt_async`)
 }
 
 function indexing(status: string, progress: number, current?: string) {
