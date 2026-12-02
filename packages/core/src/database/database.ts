@@ -13,6 +13,10 @@ import { InstallationChannel } from "../installation/version"
 import { makeGlobalNode } from "../effect/app-node"
 
 const makeDatabase = EffectDrizzleSqlite.makeWithDefaults()
+
+// Do not block startup on multi-gigabyte profile copies. Larger databases stay
+// on the legacy path until an explicit migration is available.
+export const AUTO_MIGRATE_MAX_BYTES = 256 * 1024 * 1024
 type DatabaseShape = Effect.Success<typeof makeDatabase>
 
 export interface Interface {
@@ -57,10 +61,15 @@ function sidecar(path: string) {
 // A database with a live WAL is copied only when SQLite can give us a stable
 // snapshot. Until that migration is safe, keep using the legacy file so no
 // sessions are lost or read from a torn copy.
-export function migrateLegacyDatabase(current: string, legacy: string) {
+export function migrateLegacyDatabase(current: string, legacy: string, maxBytes = AUTO_MIGRATE_MAX_BYTES) {
   if (existsSync(current)) return current
   if (!existsSync(legacy)) return current
   if (sidecar(legacy)) return legacy
+  try {
+    if (statSync(legacy).size > maxBytes) return legacy
+  } catch {
+    return legacy
+  }
 
   const temporary = `${current}.migrating-${process.pid}-${Date.now()}`
   try {

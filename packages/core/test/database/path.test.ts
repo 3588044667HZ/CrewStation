@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { databaseFilename, resolveDatabasePath } from "../../src/database/database"
+import { databaseFilename, migrateLegacyDatabase, resolveDatabasePath } from "../../src/database/database"
 
 const dirs: string[] = []
 function temp() {
@@ -44,6 +44,15 @@ describe("database path migration", () => {
     writeFileSync(join(dir, "crewstation-local.db"), "current")
     expect(resolveDatabasePath({ dataDir: dir, channel: "local" })).toBe(join(dir, "crewstation-local.db"))
     expect(readFileSync(join(dir, "crewstation-local.db"), "utf8")).toBe("current")
+  })
+
+  test("does not copy a database above the automatic migration limit", () => {
+    const dir = temp()
+    const legacy = join(dir, "opencode-local.db")
+    const current = join(dir, "crewstation-local.db")
+    writeFileSync(legacy, "larger-than-limit")
+    expect(migrateLegacyDatabase(current, legacy, 4)).toBe(legacy)
+    expect(existsSync(current)).toBe(false)
   })
 
   test("uses the legacy filename for released channels", () => {

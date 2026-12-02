@@ -51,6 +51,9 @@ compatibility fixtures).
   and `.opencode`, with deterministic precedence.
 - Add new XDG/data paths only after checking legacy paths; copy/migrate auth,
   DB, logs, plans, snapshots, tool output, and worktree.
+- A quiescent legacy database up to 256 MB may be copied to the new name at
+  startup. A live-WAL or larger database remains on the legacy path until an
+  explicit migration; never block startup on a multi-gigabyte copy.
 - Keep provider ID and auth keys unchanged.
 
 ## Slice D: desktop identity
