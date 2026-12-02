@@ -4,6 +4,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/unstable
 import { described } from "./metadata"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware/workspace-routing"
+import { Authorization } from "../middleware/authorization"
 
 export const ReferenceApi = HttpApi.make("reference").add(
   HttpApiGroup.make("reference")
@@ -16,5 +17,6 @@ export const ReferenceApi = HttpApi.make("reference").add(
         .annotateMerge(OpenApi.annotations({ identifier: "reference.list", summary: "List references" })),
     )
     .middleware(InstanceContextMiddleware)
-    .middleware(WorkspaceRoutingMiddleware),
+    .middleware(WorkspaceRoutingMiddleware)
+    .middleware(Authorization),
 )
