@@ -302,15 +302,15 @@ bun run deploy:headless # 部署无头 server
 
 | 命令 | 作用 | 依赖 |
 | --- | --- | --- |
-| `bun run build:backend` | 构建 `dist/node`，并把 standalone CLI 复制到 `packages/desktop/resources/opencode-cli.exe` | 无 |
-| `bun run build:frontend` | 构建 `packages/app/dist` 和 `packages/desktop/out` | 需要先有 backend 产物 |
+| `bun run build:backend` | 构建 `packages/app/dist`（Web UI）与 `dist/node`（含内嵌 Web UI），并把 standalone CLI 复制到 `packages/desktop/resources/opencode-cli.exe` | 无 |
+| `bun run build:frontend` | 构建 `packages/app/dist` 和 `packages/desktop/out`（sidecar server + Web UI chunk） | 需要先有 backend 产物 |
 | `bun run build:desk` | 只打包/部署现有 desktop 产物，不编译 | backend + frontend build ID 必须一致 |
 | `bun run build:desktop` | 依次执行 backend、frontend、desk | 完整 desktop 链路，仅产出 `win-unpacked` |
 | `bun run build:installer` | 依次执行 backend、frontend、desk 并生成 NSIS 安装器 | 完整 desktop 链路 |
 | `bun run build:server` | 独立无头 server + 内嵌 Web UI | 与 desktop 产物独立 |
 | `bun run deploy:headless` | 在远端同步、构建并部署无头 server | 与 desktop 产物独立 |
 
-- Desktop GUI（`out/main`）会内嵌 backend 的 `dist/node`；**后端变了必须跑 `build:frontend`**，不能只跑 `build:desk`。
+- Desktop GUI（`out/main`）会内嵌 backend 的 `dist/node`；Web UI 先嵌入 `dist/node/web-ui`，再由 electron-vite 复制到 `out/main/chunks/web-ui`，由内嵌 server 在 loopback/LAN 提供。**后端或 Web UI 变了必须跑 `build:frontend`**，不能只跑 `build:desk`。
 - 只改前端：`build:frontend` → `build:desk`。
 - 只打包：`build:desk`，只产出 `win-unpacked`；安装版使用 `build:installer`；`--deploy <dir>` 覆盖部署到运行目录（目标 app 必须先完全退出）。
 - 语义 jar 属于 desktop 资源；`build:desktop` 默认构建，`build:backend --semantic` 也可单独构建。
@@ -324,7 +324,7 @@ bun run deploy:headless # 部署无头 server
 packages/opencode/dist-server/opencode-<os>-<arch>/bin/
 ```
 
-默认内嵌 Web UI，启动后浏览器访问 `http://127.0.0.1:4096`；Windows 构建会把 `script/windows/` 下的启动、停止、状态和可选开机自启脚本复制到 exe 旁边。
+独立 server 的 `serve` 使用自身单一 listener（`--port` / `--hostname`），默认端口 0 时优先 4096；默认内嵌 Web UI，启动后浏览器访问 `http://127.0.0.1:4096`。Windows 构建会把 `script/windows/` 下的启动、停止、状态和可选开机自启脚本复制到 exe 旁边。
 
 ```bash
 # Windows
@@ -339,7 +339,7 @@ Linux 示例：
 OPENCODE_DEVICE_NAME=linux-1g ./opencode serve --port 4096 --hostname 127.0.0.1
 ```
 
-局域网访问时绑定 `0.0.0.0` 并设置 `OPENCODE_SERVER_PASSWORD`；不要把无认证端口直接暴露到公网。开机自启**默认关闭**，需要时手动运行 `enable-autostart.bat`，取消运行 `disable-autostart.bat`。
+桌面内嵌 server 的 LAN listener 默认关闭，开启后固定 `0.0.0.0:4096` 并由 server 自身认证；桌面通过 sidecar 启动参数和 loopback 的 `GET /global/listeners`、`POST/DELETE /global/listeners/lan` 管理 LAN。独立 `serve` 不注册这些控制接口，局域网部署用 `--hostname 0.0.0.0` + `OPENCODE_SERVER_PASSWORD`；不要把无认证端口直接暴露到公网。开机自启**默认关闭**，需要时手动运行 `enable-autostart.bat`，取消运行 `disable-autostart.bat`。
 
 Web GUI 的项目路径选择使用 **server 端目录浏览**（`file.list`/`path.get`），不是浏览器原生文件对话框，因此 Linux workstation/headless 环境可直接选择 `/home/...`、挂载盘等 server 路径；浏览器在另一台机器时选中的仍是 server 机器路径。
 
@@ -462,7 +462,9 @@ bun test --timeout 30000 test/tool/context.test.ts test/tool/task.test.ts test/t
 
 ### 服务器 Token 认证
 
-除了原有 HTTP Basic，server 现在支持短期 access token + 长期 refresh token。登录使用配置的 `OPENCODE_SERVER_USERNAME` / `OPENCODE_SERVER_PASSWORD`：
+桌面内嵌 server 有 loopback 和 LAN 两个 listener：loopback 使用随机端口 + 桌面生成的内部 Bearer token，GUI 只连它；LAN 固定 4096 + 用户密码。内部 token 只用于 loopback，不能访问 LAN；LAN 密码只用于 LAN，不能访问 loopback。独立 `opencode serve` 的单一 listener 使用配置认证（`OPENCODE_SERVER_USERNAME` / `OPENCODE_SERVER_PASSWORD`），生命周期由进程管理器负责。桌面通过 sidecar 启动参数和 `GET /global/listeners`、`POST/DELETE /global/listeners/lan` 管理 LAN；这些控制接口只在 loopback 暴露。
+
+以下 access/refresh token 流程适用于配置了密码的 LAN listener 或独立 server，不适用于桌面 loopback 内部 token。除了原有 HTTP Basic，配置了密码的 listener 支持短期 access token + 长期 refresh token。登录使用该 listener 的用户名/密码（独立 server 用 `OPENCODE_SERVER_USERNAME` / `OPENCODE_SERVER_PASSWORD`，LAN listener 用设置中的密码）：
 
 ```bash
 curl -X POST http://127.0.0.1:4096/global/auth/login \

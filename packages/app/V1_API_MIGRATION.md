@@ -27,6 +27,26 @@ The desktop app uses authenticated V1 requests for backup and reference data.
 Server route tests cover authentication, reference responses, backup status,
 and the unconfigured-snapshot error path.
 
+## Completed: server/LAN boundary
+
+The desktop/server boundary is V1-only and server-owned:
+
+- The embedded server owns the loopback and LAN listeners; the desktop only
+  starts/stops the sidecar and connects the GUI to the random loopback URL.
+- Loopback uses a per-process internal Bearer token passed by the desktop. LAN
+  uses a user-configured password on `0.0.0.0:4096`. The two credentials are
+  isolated and neither authorizes the other listener.
+- Listener control is the V1 API `GET /global/listeners` and
+  `POST`/`DELETE /global/listeners/lan`, exposed only on the embedded loopback.
+- There is no desktop LAN proxy and no `/__cockpit/projects` project injection.
+  LAN browsers read projects from the server `/project` state.
+- `ServerConnection` supports explicit `token` and `basic` auth modes shared by
+  SDK, fetch, SSE, and PTY transports. The desktop local profile uses the
+  loopback token; remote/LAN profiles use the password.
+- Standalone `opencode serve` uses `Server.listen` with its own single listener
+  and configured auth; it does not depend on the desktop or the embedded
+  listener control API.
+
 ## Remaining V2 residue
 
 ### TUI
@@ -46,8 +66,8 @@ and the unconfigured-snapshot error path.
 
 Decision: TUI is not part of the validated production path yet. Do not claim
 full V1 parity for TUI until its data layer, file search, and project-copy
-flows are migrated. The production-ready desktop build remains the 1127 build
-until that work is complete.
+flows are migrated. Desktop and server remain V1-only; TUI stays outside the
+validated production path until that work is complete.
 
 ### Plugin package
 
@@ -64,6 +84,10 @@ artifacts. They should be migrated to V1 mocks/specs separately so that the
 runtime guard and the e2e contract describe the same server.
 
 ## Next migration slice
+
+The server/LAN boundary is complete and must stay V1-only; do not reintroduce a
+desktop proxy, cockpit project injection, or dual-protocol fallback. Remaining
+work is TUI/e2e residue:
 
 1. Replace TUI `DataProvider` V2 location calls with V1 data or remove unused
    projections.

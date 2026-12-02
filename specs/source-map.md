@@ -15,19 +15,17 @@
 ```text
 packages/
   schema/       协议与领域类型（Session/Message/Part/Event/Permission/FileSystem...）
-  protocol/     HTTP API 定义（HttpApi group/endpoint），server 与 client 的共同契约
-  core/         V2 领域实现：session、event、project、filesystem、workspace、location
+  core/         领域实现：session、event、project、filesystem、workspace、location
   server/       server 侧通用路由/中间件（CORS、auth、proxy、UI）
-  client/       V2 生成客户端（generated / generated-effect），协议变更后重新生成
-  opencode/     V1 服务端、CLI（run/serve）、工具、provider、semantic TS 侧
+  opencode/     V1 服务端、HTTP API 路由（httpapi groups）、CLI（run/serve）、工具、provider、semantic TS 侧
   session-ui/   会话渲染组件：message-part、markdown、diff、tool renderers
   app/          Web/Desktop 共用 UI：路由、设置、session 页面、LAN 设置
   ui/           通用 UI 组件、主题、i18n
-  desktop/      Electron 主进程、preload、renderer 入口、sidecar、LAN 代理
+  desktop/      Electron 主进程、preload、renderer 入口、sidecar 生命周期与 LAN 控制
   tui/          TUI（已决定冻结/退场，不再作为主路径）
-  sdk/          JS SDK（v1/v2 generated）
+  sdk/          JS SDK（generated；V1 运行路径使用 `@opencode-ai/sdk/v2`）
 semantic-server/ Java + JetBrains IDE 语义守护
-specs/          设计/维护文档（本文件、gap-list、agent-teams-*、lan-access）
+specs/          设计/维护文档（本文件、gap-list、agent-teams-*、lan-access、server-lan-boundary）
 script/         构建/发布/翻译/基准脚本
 ```
 
@@ -35,13 +33,12 @@ script/         构建/发布/翻译/基准脚本
 
 ```text
 schema ─┬─> core ──────> server
-        ├─> protocol ──> server
-        └─> client
-core/protocol ──> opencode (V1/CLI/工具)
-client ──> app / session-ui / desktop
+        └─> sdk
+core ──> opencode (V1/CLI/工具)
+sdk ──> app / session-ui / desktop
 ```
 
-- `client` **不能**依赖 `core` 或 `server`。
+- `sdk` **不能**依赖 `core` 或 `server`。
 - `session-ui` 依赖 UI、SDK 类型和少量 core 工具，不直接依赖 server。
 - `desktop` 可以依赖 app/session-ui/ui；主进程不要 import renderer 代码。
 
@@ -51,12 +48,13 @@ client ──> app / session-ui / desktop
 
 ```text
 Electron main
-  ├─ sidecar（utilityProcess）
-  │    └─ OpenCode server（127.0.0.1:<random>）
-  ├─ LAN proxy（可选，0.0.0.0:4096）
-  │    ├─ 本地 Web UI（packages/app/dist / resources/web-ui）
-  │    ├─ GET /__cockpit/projects（桌面端项目列表）
-  │    └─ API 转发到 sidecar
+  ├─ sidecar（utilityProcess，V1 内嵌 server）
+  │    ├─ loopback listener（127.0.0.1:<随机端口>，内部 bearer token）
+  │    │    ├─ 桌面 GUI 连接
+  │    │    └─ GET /global/listeners、POST/DELETE /global/listeners/lan
+  │    ├─ LAN listener（可选，0.0.0.0:4096，用户密码）
+  │    │    └─ 内嵌 Web UI + 全部 API/SSE/WebSocket/PTY
+  │    └─ 共享同一 service graph（DB/session/event/tool）
   ├─ semantic daemon（按需拉起）
   │    └─ JetBrains IDE headless + semantic-server.jar
   └─ BrowserWindow
@@ -64,9 +62,10 @@ Electron main
             └─ 通过 preload 的 window.api 访问桌面能力
 ```
 
-- 桌面端默认 sidecar v1；`OPENCODE_SIDECAR_V2=1` 时走 `background-cli` 的 v2 daemon。
+- 桌面端固定启动 V1 sidecar（`spawnLocalServer`）；不再走 V2 daemon/背景 CLI。
 - 语义守护只在首次语义请求时拉起；每个项目/IDE 一个 sandbox。
-- LAN 访问不直接暴露 sidecar，而是经过 `lan-proxy.ts`。
+- 桌面只连 loopback；LAN 由内嵌 server 的 LAN listener 提供，与 loopback 共享 runtime，桌面不做代理。
+- 独立 `opencode serve` 调用 `Server.listen`，使用自己的单 listener 和配置认证；不暴露嵌入 server 的 listener 控制接口。
 
 ---
 
@@ -153,7 +152,7 @@ tool/dispatch.ts / task.ts / team.ts
 - 预算单位是 tokens（`budget_tokens`）；per-member cost 仍是 backlog。
 - 团队能力不要下沉到 session 核心；它是上层编排。
 
-### 3.6 桌面 LAN 访问
+### 3.6 Server LAN 访问
 
 详见 `specs/lan-access.md`。
 
@@ -162,8 +161,10 @@ settings-v2/lan-access.tsx
   → platform.lanAccess.get/set
   → preload window.api.lanAccess
   → ipc.ts lan-access-get/set
-  → desktop/main/lan.ts（设置/生命周期）
-  → desktop/main/lan-proxy.ts（0.0.0.0 → 127.0.0.1 sidecar）
+  → desktop/main/lan.ts（保存密码；调用 loopback 控制接口）
+  → GET /global/listeners；POST/DELETE /global/listeners/lan（Bearer 内部 token）
+  → opencode/server/listeners.ts + listener-auth.ts（LAN 0.0.0.0:4096、用户密码）
+  → server 内嵌 Web UI 与全部 API/SSE/WebSocket/PTY
 ```
 
 ### 3.7 桌面设置 / IPC
@@ -207,9 +208,9 @@ config directory /packs/<id>/pack.json
 |---|---|---|
 | `output` 工具 | `packages/opencode/src/tool/output.ts`、`tool/registry.ts`、`session-ui/message-part.tsx` | 只打印文本，不做动作；GUI 用 Markdown 渲染 |
 | Markdown 本地图片 | `session-ui/markdown-image.ts`、`markdown-cache.tsx`、`markdown.tsx`、`app/utils/markdown-image.ts` | 相对/绝对/`file://` 路径 |
-| LAN 访问 | `desktop/main/lan*.ts`、`desktop/main/ipc.ts`、preload、app `lan-access.tsx` | 静态 Web UI + 项目列表 + API 代理；见 `specs/lan-access.md` |
+| LAN 访问 | `opencode/src/server/{server,listeners,listener-auth}.ts`、`desktop/main/lan*.ts`、`listener-status.ts`、`sidecar-protocol.ts`、`ipc.ts`、preload、app `lan-access.tsx` | server 拥有 4096 LAN listener 和认证；桌面只保存密码并通过 loopback 控制；见 `specs/lan-access.md` |
 | Pack / 插件 IPC | `packages/plugin/src/ipc/*`、`packages/plugin/src/pack/*`、`opencode/src/pack/*` | 自有 JSON-RPC、生命周期、账本、子进程宿主；prompt 已接入，见 `specs/plugin-development.md` |
-| Web UI / 项目播种 | `packages/app/src/context/global.tsx`、`packages/desktop/src/main/lan.ts`、`build-local.ts`、`electron-builder.config.ts` | 新浏览器从服务端 `/project` + LAN `/__cockpit/projects` 播种项目，覆盖非 git 目录；LAN 代理服务本地 `app/dist` |
+| Web UI / 项目播种 | `packages/app/src/context/global.tsx`、`packages/opencode/script/{build-node,web-ui}.ts`、`packages/desktop/electron.vite.config.ts`、`script/build-*.ts` | Web UI 构建进 `dist/node/web-ui`，由内嵌 server 在 loopback/LAN 提供；新浏览器只从服务端 `/project` 播种项目 |
 | shell 语法解析降级 | `opencode/src/tool/shell.ts` | tree-sitter 失败 → 整条命令权限确认 |
 | read_view 大文件保护 | `semantic-server/.../ReadViewService.java`、`opencode/src/semantic/protocol.ts`、`tool/read-view.ts` | `fileTooLarge` 回退普通 read |
 | JVM 加固 | `semantic-server/.../Launcher.java` | `-Xss16m`、可配 heap、OOM 退出 |
@@ -234,7 +235,7 @@ config directory /packs/<id>/pack.json
 ### 加一个配置项
 
 1. `packages/core/src/v1/config/config.ts`（或对应 config 模块）。
-2. 如需 V2 schema，同步 `packages/schema` / `packages/protocol`。
+2. 如需 schema 变化，同步 `packages/schema`。
 3. `packages/opencode/src/config` 读取。
 4. 文档 / 测试。
 
@@ -256,10 +257,10 @@ config directory /packs/<id>/pack.json
 
 ### 改协议 / API
 
-1. `packages/protocol/src/groups/*`。
+1. `packages/opencode/src/server/routes/instance/httpapi/groups/*`（V1 API group/endpoint）。
 2. `packages/schema`（如类型变化）。
-3. `packages/client` 执行 `bun run generate`（不要手改 `src/generated*`）。
-4. server handler / client 调用方。
+3. 重新生成 SDK：`packages/sdk/js/script/build.ts`（不要手改 generated）。
+4. server handler / app 调用方（`packages/app/src/utils/server*.ts` 等）。
 5. 回归 `packages/opencode`、`packages/app` typecheck。
 
 ### 改 Markdown
@@ -300,7 +301,7 @@ cd packages/desktop && bun typecheck && bun test
 # 单独构建语义 jar
 bun run build:semantic
 
-# 服务端 + 桌面 GUI + Web UI + 语义 jar（默认四步）
+# 服务端 bundle（含内嵌 Web UI）+ 桌面 GUI + 语义 jar（默认四步）
 bun run build:local
 
 # 跳过 Web UI / 语义 jar；要求语义 jar 必须成功
@@ -314,6 +315,8 @@ bun run build:local --package --deploy D:/opencode-desktop-dev
 # 安装版单独构建（完整构建 + NSIS）
 bun run build:installer
 ```
+
+桌面与独立 server 的 Web UI 都先构建 `packages/app/dist` 并嵌入 `dist/node/web-ui`；桌面构建随后把该目录复制到 `out/main/chunks/web-ui`，由内嵌 server 在 loopback/LAN 提供。`build:server` 复用同一嵌入逻辑。
 
 语义 jar 构建会先写到 `semantic-server/build-local/semantic-server.next.jar`：如果 `semantic-server.jar` 正被运行中的守护占用，就保留 `.next.jar`，打包配置会自动选择最新的 jar；关闭应用后再次构建即可激活。
 
@@ -332,12 +335,12 @@ Windows 本地打包通过 `electron-builder.config.ts` 的 `electronDist` 复�
 | V1/V2 双轨 | 并存 | 先冻结，选一条做 strangler 迁移 |
 | 旧 layout / 旧 settings | 仍存在 | 新 layout 默认后删除 |
 | 62 语言 | 仍存在 | 只维护 zh/en，其余删除 |
-| 生成代码 | generated / generated-effect | 只通过 `bun run generate` |
+| 生成代码 | `packages/sdk/js` generated | 只通过 `packages/sdk/js/script/build.ts` 重新生成 |
 | i18n parity | 已知红 | 新 key 至少 en/zh；不要依赖 parity 绿灯 |
 | 语义 jar 锁 | Windows 常见 | 构建前退出桌面/守护；必要时生成 `.next.jar` 后替换 |
 | shell 流式测试 | Windows 偶发失败 | 与本次改动无关；不要用该测试判断回归 |
 | LAN 无 TLS | 设计取舍 | 只用于可信局域网；公网用 Tailscale/反代 |
-| LAN UI 依赖外网 | sidecar UI 代理 app.opencode.ai | 离线环境需要本地 UI 方案 |
+| LAN UI 回退外网 | 未嵌入 Web UI 时回退 app.opencode.ai | 打包构建会校验内嵌 UI；离线环境必须使用嵌入构建 |
 | Effect v4 beta | 已锁定版本 | 升级需单独评估 |
 
 ---
@@ -348,7 +351,7 @@ Windows 本地打包通过 `electron-builder.config.ts` 的 `electronDist` 复�
 - **每周**：`bun typecheck` + 聚焦测试 + 一次 desktop smoke。
 - **每两周**：构建/部署一次，确认 `BUILD.md` 两端标记一致。
 - **每季度**：依赖升级、上游安全 cherry-pick、删除一个已退役 surface（TUI/旧布局/多余语言）。
-- **每次改核心**：先写清楚改的是 V1 还是 V2、是否碰协议、是否需要重新生成 client。
+- **每次改核心**：先写清楚改的是 V1 还是 V2、是否碰协议、是否需要重新生成 SDK。
 
 ---
 
@@ -366,9 +369,11 @@ Windows 本地打包通过 `electron-builder.config.ts` 的 `electronDist` 复�
 | 工具渲染 | `packages/session-ui/src/components/message-part.tsx` |
 | 桌面主进程 | `packages/desktop/src/main/index.ts` |
 | 桌面 IPC | `packages/desktop/src/main/ipc.ts` |
-| LAN | `packages/desktop/src/main/lan*.ts`、`specs/lan-access.md` |
+| LAN（server） | `packages/opencode/src/server/{server,listeners,listener-auth}.ts`、`server/routes/instance/httpapi/groups/listeners.ts` |
+| LAN（desktop 控制） | `packages/desktop/src/main/lan*.ts`、`listener-status.ts`、`sidecar-protocol.ts`、`specs/lan-access.md` |
+| Web UI 嵌入 | `packages/opencode/script/{build-node,web-ui}.ts`、`packages/opencode/src/server/shared/ui.ts`、`packages/desktop/electron.vite.config.ts` |
 | 语义 TS | `packages/opencode/src/semantic/*` |
 | 语义 Java | `semantic-server/src/main/java/opencode/semantic/*` |
 | 配置 schema | `packages/core/src/v1/config/config.ts` |
-| 协议 | `packages/protocol/src/groups/*` |
-| 生成 client | `packages/client/src/generated*`、`packages/sdk/js/src/v2/gen` |
+| 协议 | `packages/opencode/src/server/routes/instance/httpapi/groups/*` |
+| 生成 client | `packages/sdk/js/src/v2/gen`、`packages/sdk/js/script/build.ts` |

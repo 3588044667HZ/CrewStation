@@ -1,6 +1,8 @@
-# Desktop LAN 访问（维护说明）
+# Server LAN 访问（维护说明）
 
-目标：桌面应用不改 sidecar 绑定地址，通过一个带密码的 LAN 反向代理，把本机 OpenCode 暴露给同一局域网内的手机/浏览器。
+目标：LAN 访问由**内嵌 server 自己的 listener 和认证**提供；桌面端只负责内嵌 server 的生命周期与本地 GUI 连接，不再做反向代理。独立 `opencode serve` 使用自己的单一 listener，生命周期由进程管理器负责。
+
+旧方案（桌面 LAN 反向代理、`/__cockpit/projects` 项目注入、桌面项目列表合并）已移除，不要恢复。
 
 ## 1. 拓扑
 
@@ -8,101 +10,139 @@
 手机/浏览器
   │  http://<LAN-IP>:4096
   ▼
-LAN proxy（Electron main 进程，监听 0.0.0.0）
-  │  校验用户 Basic Auth / auth_token
-  │  注入 sidecar 自己的 Basic Auth
-  ▼
-sidecar（127.0.0.1:<随机端口>）
-  │
-  ├─ /api/*、/event、/pty/* 等 → 正常服务端
-  ├─ /__cockpit/projects → 桌面端打开的项目列表（供 Web UI 合并）
-  └─ /、静态资源、UI → 本地 Web UI（packages/app/dist 或 resources/web-ui）
-       缺失时回退到 sidecar 的内部 UI 代理（app.opencode.ai）
+内嵌 server（desktop sidecar，同一份 runtime/service graph）
+  ├─ LAN listener（可选，0.0.0.0:4096，用户密码）
+  │    ├─ /、静态资源、内嵌 Web UI
+  │    ├─ /global/event、/pty/*、全部 API/SSE/WebSocket/PTY
+  │    └─ 不注册 /global/listeners 控制接口
+  ├─ loopback listener（127.0.0.1:<随机端口>，内部 Bearer token）
+  │    ├─ 桌面 GUI 连接
+  │    └─ GET /global/listeners、POST/DELETE /global/listeners/lan
+  └─ 数据库、session、event、tool 等由两个 listener 共享
 ```
 
-**不要让 sidecar 直接监听 0.0.0.0。** 代理方式让桌面端继续使用 loopback + 随机密码，LAN 密码与 sidecar 密码解耦。
+- 桌面 GUI 只连接 loopback listener，使用桌面生成的内部 token；LAN 密码不能用于 loopback。
+- LAN listener 由 server 自己监听、认证并提供 Web UI；桌面不转发 API、SSE 或 WebSocket。
+- LAN 与 loopback 共享同一个 service graph；启停 LAN 不会重启 server 或丢失 session。
+- LAN 开关、端口和错误通过 loopback 控制接口读取；LAN 端口冲突不会影响 loopback。
 
-## 2. 文件地图
+独立 server 不经过桌面：
+
+```text
+opencode serve --port 4096 --hostname 0.0.0.0
+  └─ 单个 listener，使用自身配置的认证，生命周期归进程管理器
+```
+
+## 2. Listener 控制 API
+
+以下接口只在**内嵌 server 的 loopback listener**注册，必须带内部 Bearer token：
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| `GET` | `/global/listeners` | 返回 `{ loopback, lan }` 状态；每项含 `enabled`、`hostname`、`port`、`url`、`error` |
+| `POST` | `/global/listeners/lan` | 启动 LAN listener；body 为 `{ username?, password }`，密码必填 |
+| `DELETE` | `/global/listeners/lan` | 停止 LAN listener，保留 loopback 和 session |
+
+- LAN 端口固定 `4096`，绑定 `0.0.0.0`。只有测试/开发使用 `OPENCODE_SERVER_LAN_PORT` 内部覆盖，不是公开配置。
+- LAN 启动失败（端口占用、密码缺失等）写入 `lan.error`，loopback 继续服务。
+- LAN listener 不暴露上述控制接口；远程客户端只能使用业务 API 和 Web UI。
+- 嵌入启动参数未显式给出 LAN 时，server 可读取 `OPENCODE_SERVER_LAN=1`，密码取 `OPENCODE_SERVER_LAN_PASSWORD` 或 `OPENCODE_SERVER_PASSWORD`。
+
+## 3. 文件地图
 
 | 文件 | 职责 |
 |---|---|
-| `packages/desktop/src/main/lan-proxy.ts` | 独立 HTTP/WebSocket 反向代理；认证、头过滤、SSE/升级、端口监听 |
-| `packages/desktop/src/main/lan-settings.ts` | 纯函数：密码生成/校验、目标归一化、目标比较（可单测） |
-| `packages/desktop/src/main/lan.ts` | 控制器：持久化、safeStorage、启动/停止/重启、队列串行化；从 `opencode.global.dat` 读取桌面项目列表 |
-| `packages/desktop/src/main/ipc.ts` | `lan-access-get` / `lan-access-set` IPC，输入校验 |
-| `packages/desktop/src/preload/index.ts` | `window.api.lanAccess` 桥接 |
-| `packages/desktop/src/preload/types.ts` | `LanAccessAPI` 类型 |
-| `packages/desktop/src/renderer/index.tsx` | 把 `window.api.lanAccess` 注入 `Platform` |
-| `packages/app/src/context/platform.tsx` | `LanAccessStatus` / `LanAccessPlatform` 类型 |
+| `packages/opencode/src/server/server.ts` | `Server.start` 内嵌运行时、`Server.listen` 独立 listener、loopback/LAN profile、共享 service graph |
+| `packages/opencode/src/server/listeners.ts` | listener 状态 schema、`startLan` / `stopLan` 控制服务 |
+| `packages/opencode/src/server/listener-auth.ts` | 每个 listener 的认证策略：内部 token、LAN 密码、独立 server 配置 |
+| `packages/opencode/src/server/routes/instance/httpapi/groups/listeners.ts` | `/global/listeners` 与 `/global/listeners/lan` 的 API 契约 |
+| `packages/opencode/src/server/routes/instance/httpapi/handlers/listeners.ts` | listener 控制 handler |
+| `packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts` | 按 listener 策略校验 token / Basic / access token |
+| `packages/opencode/src/server/shared/ui.ts` | 服务内嵌 Web UI；未嵌入时回退 `app.opencode.ai` |
+| `packages/opencode/script/web-ui.ts` | 生成嵌入 Web UI 的文件清单 |
+| `packages/opencode/script/build-node.ts` | 把 Web UI 构建进 `dist/node/web-ui` |
+| `packages/desktop/src/main/lan.ts` | 薄控制器：保存设置，通过 loopback 控制接口开关 LAN |
+| `packages/desktop/src/main/lan-settings.ts` | 密码生成与 8–128 位 printable ASCII 校验 |
+| `packages/desktop/src/main/listener-status.ts` | 解析 listener 状态、枚举 LAN URL |
+| `packages/desktop/src/main/sidecar-protocol.ts` | sidecar start/ready 协议：内部 token + LAN 配置 + listener 状态 |
+| `packages/desktop/src/main/server.ts` | 启动 sidecar、等待 ready、健康检查、停止 |
+| `packages/desktop/src/main/sidecar.ts` | 调用 `Server.start({ token, lan, cors })` 并回传 loopback URL/token |
+| `packages/desktop/src/main/ipc.ts` | `lan-access-get` / `lan-access-set` IPC |
+| `packages/desktop/src/preload/index.ts`、`preload/types.ts` | `window.api.lanAccess` 桥接 |
+| `packages/desktop/src/renderer/index.tsx`、`packages/app/src/context/platform.tsx` | 注入 `Platform.lanAccess` 类型 |
 | `packages/app/src/components/settings-v2/lan-access.tsx` | 设置 > 服务器 > Local Server UI |
-| `packages/app/dist` | `build:local` 产出的本地 Web UI，LAN 代理优先服务它 |
-| `script/build-semantic.ts` | 独立/随 `build:local` 构建语义 jar |
-| `packages/desktop/src/main/lan-proxy.test.ts` | 代理 HTTP 认证/转发/畸形请求/网络地址测试 |
-| `packages/desktop/src/main/lan-settings.test.ts` | 密码/目标纯函数测试 |
+| `packages/app/src/context/server.tsx`、`packages/app/src/utils/server.ts` | `ServerConnection` 的 token / basic 认证模式与传输适配 |
+| `packages/desktop/electron.vite.config.ts` | 把 `dist/node/web-ui` 复制到 `out/main/chunks/web-ui` |
+| `script/build-server.ts` | 独立 server：默认嵌入 Web UI，输出到 `dist-server` |
 
-## 3. 生命周期
+## 4. 生命周期
 
-1. 桌面 main 在 `app.whenReady()` 后创建 `createLanAccess(logger)`。
-2. sidecar ready（v1 或 v2）后调用 `lanAccess.attach({ url, username, password })`。
-3. 如果设置里已启用，控制器在 `0.0.0.0:4096` 启动代理；4096 被占用时回退到临时端口。
-4. 用户切换开关/保存密码时：
-   - 关闭：停止代理，保留密码设置。
-   - 开启：启动代理；空密码自动生成 24 字符 base64url 密码。
-   - 改密码：先停再起，URL 可能变化（端口回退时）。
-5. `killSidecar`、`stopSidecars`、`will-quit` 都会停止代理。
-6. 设置持久化在 `opencode.settings` 的 `lanAccessEnabled` / `lanAccessPassword`。
+1. 桌面 main 生成 32 字节 base64url 内部 token。
+2. `createLanAccess.initial()` 读取 `lanAccessEnabled` / `lanAccessPassword`；开启但无密码时自动生成 24 字符密码。
+3. sidecar 启动消息携带 `{ token, lan, userDataPath }`；sidecar 调用 `Server.start({ token, lan, cors: ["oc://renderer"] })`。
+4. server 先启动随机 loopback，再按配置启动 LAN；ready 消息返回 loopback URL、内部 token 和 listener 状态。
+5. 桌面 GUI 用 loopback URL + 内部 token 建立 `ServerConnection`；LAN 控制器 `attach` 同一 loopback 目标用于后续控制。
+6. 用户切换开关或保存密码时，桌面通过 loopback 调用 `POST`/`DELETE /global/listeners/lan`；密码用 `safeStorage` 加密后写入 `opencode.settings`。
+7. 桌面退出、`killSidecar`、`will-quit` 都会停止 sidecar，从而关闭 loopback 与 LAN；没有 keepalive 或后台服务。
+8. 独立 `opencode serve` 由进程管理器负责启停，不依赖桌面或内部 token。
 
-## 4. 项目与会话一致性
+## 5. 认证模型
 
-- 桌面端的项目列表是客户端持久化状态；服务端只持久化 git 项目（非 git 目录都归到 `global`）。
-- LAN 代理额外提供受认证的 `GET /__cockpit/projects`，返回 `opencode.global.dat` 中 `server.projects.local` 与 `server.lastProject.local`。
-- Web UI 在服务端项目列表加载后合并该列表，因此桌面端打开的非 git 目录也会显示；会话仍按 `directory` 由服务端加载。
-- 各客户端自己的 `recentlyClosed` 仍然生效，关闭的项目不会因为合并而重新出现。
-
-## 5. 安全模型
-
-- 用户名固定 `opencode`；密码 8–128 位 printable ASCII。
-- 密码优先用 Electron `safeStorage` 加密；不可用时降级为 `plain:` 并记录 warning。
-- 代理对客户端校验 Basic Auth，也接受 `?auth_token=base64(user:pass)`（供浏览器 WebSocket 使用）。
-- 转发前移除客户端 `Authorization`，注入 sidecar 自己的 Basic Auth。
-- 移除 hop-by-hop、`forwarded`、`x-forwarded-*`；重新注入可信的 `x-forwarded-for` / `x-forwarded-proto`。
-- `site.webmanifest` 和两个 PWA 图标不要求认证，其余全部要求。
+- **loopback**：只接受内部 Bearer token（`Authorization: Bearer ...` 或 `?access_token=`）。不接受 LAN 密码或 Basic；内部 token 只属于当前进程。
+- **LAN**：使用用户配置的用户名（默认 `opencode`）和密码。支持 HTTP Basic、`?auth_token=base64(user:pass)`，以及 `/global/auth/login` 换取的 access token。
+- **独立 server**：`serve` 走配置模式；设置 `OPENCODE_SERVER_PASSWORD` 后启用 Basic / token 登录，不设置则是不受保护的端口。
+- 两种 listener 的凭证互不授权：loopback token 不能访问 LAN，LAN 密码不能访问 loopback。
+- 免认证例外仅限 `OPTIONS`、`/global/auth/login`、`/global/auth/refresh`，以及 `site.webmanifest` 和两个 PWA 图标。
 - **没有内置 TLS**。只建议在可信局域网使用；公网请用 Tailscale/WireGuard 或 Caddy/Nginx 反代 + HTTPS。
 
-## 6. 手动验证
+## 6. 项目与会话一致性
 
-1. 打开 设置 > 服务器 > Local Server，开启开关。
+- LAN GUI 使用 server 的项目状态：新浏览器从服务端 `/project` 播种项目列表，会话仍按 `directory` 由 server 加载。
+- 桌面端不再向 server 注入本地项目列表；`/__cockpit/projects` 已移除。LAN 只能看到 server 已知的项目。
+- 桌面与 LAN 共享同一 session 数据库；LAN 启停不重置 session，也不重新构建 service graph。
+- 各客户端自己的 `recentlyClosed` 仍然生效，关闭的项目不会因为 server 列表同步而重新出现。
+
+## 7. Web UI 与构建归属
+
+- Web UI 源在 `packages/app`。`build:desktop` / `build:local` 会构建 `packages/app/dist`，由 `packages/opencode/script/build-node.ts` 嵌入 `packages/opencode/dist/node/web-ui`。
+- 桌面构建再把该目录复制到 `packages/desktop/out/main/chunks/web-ui`，由内嵌 server 的 `server/shared/ui.ts` 在 loopback 和 LAN 上提供。
+- 独立 `build:server` 复用同一套嵌入逻辑，默认把 Web UI 放进单文件 server；`--no-web` 用于只构建 API server。
+- `build:local --no-web` 跳过构建与嵌入；缺失内嵌 UI 时 server 会回退到 `app.opencode.ai`，离线环境不可用。
+- `build:desktop` / `build:local --package` 只产出 `win-unpacked`；安装版统一使用 `build:installer` 生成 NSIS 安装器。
+
+## 8. 手动验证
+
+1. 打开 设置 > 服务器 > Local Server，开启开关；空密码会自动生成。
 2. 复制密码和 URL（例如 `http://192.168.1.23:4096`）。
 3. 浏览器打开 URL，使用用户名 `opencode` + 密码登录。
-4. 命令行验证：
+4. 命令行验证 LAN 密码：
 
 ```bash
-curl -u opencode:<password> http://<LAN-IP>:4096/api/health
+curl -u opencode:<password> http://<LAN-IP>:4096/global/health
 ```
 
-5. 修改密码并保存，确认旧密码 401、新密码可用。
-6. 关闭开关，确认端口不再监听。
+5. 验证隔离：同一密码访问 loopback 应 401；内部 token 访问 LAN 应 401。
+6. 修改密码并保存，确认旧密码 401、新密码可用。
+7. 关闭开关，确认 4096 不再监听；退出桌面，确认 sidecar 与两个 listener 都停止。
 
-## 7. 常见问题
+## 9. 常见问题
 
 | 现象 | 检查 |
 |---|---|
-| 没有 URL | 机器没有非 loopback IPv4；或代理启动失败，看设置里的 error |
+| 没有 URL | 机器没有非 loopback IPv4；或 LAN listener 启动失败，看设置里的 error |
 | 手机打不开 | 同一 Wi-Fi？Windows 防火墙是否允许专用网络？路由器是否开 AP 隔离？ |
-| 401 | 用户名必须是 `opencode`；密码区分大小写；是否保存后重启了代理 |
-| 端口冲突 | 默认 4096 被占用时会回退临时端口，以 UI 显示为准 |
-| 页面能开但接口失败 | 本地 `packages/app/dist`/`resources/web-ui` 缺失时会回退到 `app.opencode.ai`，离线环境会失败 |
-| Web 缺少部分项目 | 确认 `GET /__cockpit/projects` 带认证后返回列表；桌面端列表来自 `opencode.global.dat` 的 `server.projects.local` |
-| 修改后不生效 | 需要 `bun run build:local`；部署版需要 `--package --deploy` |
+| 401 | LAN 用户名默认 `opencode`；密码区分大小写；loopback 内部 token 不能用于 LAN |
+| 端口冲突 | LAN 固定使用 4096，失败会显示 error；不会静默回退临时端口 |
+| 页面能开但接口失败 | 构建是否嵌入 Web UI；`--no-web` 或开发环境可能回退到 `app.opencode.ai`，离线会失败 |
+| Web 缺少部分项目 | LAN 使用 server 的 `/project` 列表；桌面本地打开但 server 不知道的目录不会注入 |
+| 修改后不生效 | 需要 `bun run build:desktop` 或 `bun run build:local --package`；安装版需要 `bun run build:installer` |
 
-## 8. 维护边界
+## 10. 维护边界
 
-- 代理必须保持 **无业务逻辑**：只做认证、转发、头部处理。
-- 不要把 LAN 密码和 sidecar 密码合并；sidecar 密码由桌面端随机生成。
-- 不要绕过 `lan-settings.ts` 的密码校验；IPC 只做粗校验。
-- WebSocket 升级路径很容易回归：改代理后至少跑 `lan-proxy.test.ts`，并在 Node 下手动验证一次升级（Bun 的 `node:http` upgrade 测试会跳过）。
-- 新增公开路径时同步更新 `lan-proxy.ts` 的 `publicPaths`。
-- 静态资源（`/assets/*`）允许无认证加载；HTML 和 API 仍然要求认证。
-- 带 hash 的静态资源使用 `immutable` 长缓存，`index.html` 使用 `no-cache`；JS/CSS/JSON/SVG/HTML 等按 `Accept-Encoding` 使用 br/gzip。
-- 新增 API 前缀时同步更新 `isApiPath`，否则带 `Accept: text/html` 的请求可能被当成 SPA 路由。
+- listener、认证、静态 Web UI、SSE/WebSocket/PTY 都归 server；不要在桌面重新实现 LAN 代理或项目注入。
+- 保持两种凭证隔离：不要让 LAN 密码授权 loopback，也不要让内部 token 授权 LAN。
+- 控制接口只挂在 loopback；LAN listener 只提供业务 API 和 UI。
+- LAN 启停必须复用同一 runtime，不得重启 service graph 或清空 session。
+- 内嵌 Web UI 是打包产物的一部分；修改构建链后至少验证 `packages/opencode/test/server/ui.test.ts`、`listeners.test.ts` 和 desktop 的 `lan.test.ts`、`listener-status.test.ts`、`sidecar-protocol.test.ts`。
+- 新增公开静态路径时同步 `server/shared/public-ui.ts`，不要放开整个静态目录。
 - 未来可选：二维码、端口选择、只读模式、TLS、状态栏指示。

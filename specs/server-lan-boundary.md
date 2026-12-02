@@ -1,6 +1,6 @@
 # Server LAN Boundary and Desktop Lifecycle
 
-Status: proposed
+Status: implemented
 Scope: V1 server, desktop shell, app connection layer
 
 ## Goal
@@ -32,18 +32,17 @@ the lifecycle of an embedded server and the local GUI connection.
 - Build behavior is unchanged: `build:desktop` and `build:local --package` only
   produce `win-unpacked`; `build:installer` generates the NSIS installer.
 
-## Current problems
+## Problems addressed
 
-1. `packages/desktop/src/main/lan-proxy.ts` duplicates auth, static serving,
-   CORS, WebSocket forwarding, and project discovery outside the server.
-2. Desktop currently carries `/__cockpit/projects`, which cannot work for a
-   standalone server.
-3. `packages/opencode/src/server/server.ts` builds a full service graph per
-   listener. Adding a second listener without sharing runtime would duplicate
-   database/session/event state.
-4. The app has one `password` assumption in `ServerConnection` and mixed
-   transport adapters; loopback token and LAN password must be distinct.
-5. LAN is currently a desktop capability, not a server capability.
+1. The desktop LAN proxy duplicated auth, static serving, CORS, WebSocket
+   forwarding, and project discovery outside the server; it has been removed.
+2. The desktop-only `/__cockpit/projects` dependency has been removed.
+3. `Server.start` now builds one shared service graph for loopback and LAN
+   listeners; listener lifecycle does not reset sessions.
+4. `ServerConnection` now has explicit token and basic auth modes; all
+   transports share the same auth selection.
+5. LAN is now a server capability; desktop only controls the listener over
+   loopback.
 
 ## Target contracts
 
