@@ -3312,7 +3312,7 @@ def admin_page(title, body):
     return (
         '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{esc(title)} · OpenCode Backup</title><style>{ADMIN_STYLE}</style>"
+        f"<title>{esc(title)} · CrewStation Backup</title><style>{ADMIN_STYLE}</style>"
         f"</head><body><main>{body}</main></body></html>"
     )
 
@@ -3323,7 +3323,7 @@ def render_login_page(csrf, error=None):
         error_html = f'<div class="flash error">{esc(error)}</div>'
     body = f"""
 <section class="card narrow">
-  <h1>OpenCode Backup</h1>
+  <h1>CrewStation Backup</h1>
   <p class="muted">管理员登录</p>
   {error_html}
   <form method="post" action="/admin/login" autocomplete="on">
@@ -3359,7 +3359,7 @@ def render_dashboard(users, csrf, flash):
         f"""
 <header class="topbar">
   <div>
-    <h1>OpenCode Backup 管理后台</h1>
+    <h1>CrewStation Backup 管理后台</h1>
     <p class="muted">用户隔离 · 追加写 pack · 仅管理员可创建用户</p>
   </div>
   <form method="post" action="/admin/logout">
@@ -4371,7 +4371,7 @@ def cmd_verify(args):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="server.py",
-        description="OpenCode chunked backup server (standard library only)",
+        description="CrewStation chunked backup server (standard library only)",
     )
     parser.add_argument("--verbose", action="store_true", help="verbose logging")
     subparsers = parser.add_subparsers(dest="command", required=True)

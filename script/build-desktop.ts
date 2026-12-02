@@ -206,7 +206,7 @@ async function desk(installer: boolean, deployDir: string | undefined) {
     const source = path.join(desktopDir, "dist", process.platform === "win32" ? "win-unpacked" : process.platform === "darwin" ? "mac" : "linux-unpacked")
     const info = await stat(source).catch(() => undefined)
     if (!info?.isDirectory()) throw new Error(`packaged output missing: ${source}`)
-    console.log("  提示：请先完全退出目标目录里的 OpenCode，否则文件占用会导致复制失败")
+    console.log("  提示：请先完全退出目标目录里的 CrewStation，否则文件占用会导致复制失败")
     await cp(source, path.resolve(deployDir), { recursive: true, force: true })
     console.log(`  deployed: ${path.resolve(deployDir)}`)
   }

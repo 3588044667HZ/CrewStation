@@ -9,7 +9,7 @@ bun run build:server
 Output: `packages/opencode/dist-server/opencode-windows-x64/bin/`; the launchers
 below are copied next to `opencode.exe` automatically.
 
-These launchers start the headless OpenCode server without the Electron GUI.
+These launchers start the headless CrewStation server without the Electron GUI.
 Autostart is **off by default**; nothing here enables it automatically.
 
 Place `start-server.bat`, `stop-server.bat`, `status-server.bat`,
@@ -47,7 +47,7 @@ disable-autostart.bat
 `enable-autostart.bat` creates one per-user shortcut:
 
 ```text
-%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OpenCode Server.lnk
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\CrewStation Server.lnk
 ```
 
 It points to `wscript.exe` running `start-server-hidden.vbs`, so no console window

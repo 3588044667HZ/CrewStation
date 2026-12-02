@@ -1,6 +1,6 @@
-# OpenCode Desktop
+# CrewStation Desktop
 
-The OpenCode Desktop app, built with Electron.
+The CrewStation desktop app, built with Electron.
 
 ## Development
 

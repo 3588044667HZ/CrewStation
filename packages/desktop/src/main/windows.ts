@@ -246,11 +246,11 @@ export function createMainWindow(
     },
   })
 
-  // The renderer's base document title is still "OpenCode". Keep the product
-  // name from the desktop build (for example "OpenCode V2") while allowing
+  // The renderer's base document title is still "CrewStation". Keep the product
+  // name from the desktop build (for example "CrewStation V2") while allowing
   // session and agent-team windows to set their own titles.
   win.on("page-title-updated", (event, title) => {
-    if (title !== "OpenCode") return
+    if (title !== "CrewStation") return
     event.preventDefault()
     win.setTitle(appName)
   })

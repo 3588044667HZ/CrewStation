@@ -1,7 +1,7 @@
 [project]
 name = "opencode-backup-server"
 version = "1.0.0"
-description = "Standard-library-only chunked backup server for OpenCode"
+description = "Standard-library-only chunked backup server for CrewStation"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""unittest suite for the OpenCode backup server."""
+"""unittest suite for the CrewStation backup server."""
 
 from __future__ import annotations
 

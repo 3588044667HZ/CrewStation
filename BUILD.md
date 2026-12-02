@@ -158,3 +158,4 @@
 | 2026-12-02 12:58 | 261202-1258-9c58272-dirty | 9c58272 | chore(build): record latest desktop build; chore(build): split unpacked and installer commands | 261202-1258-9c58272-dirty | 261202-1258-9c58272-dirty |
 | 2026-12-02 14:30 | 261202-1430-39fb208-dirty | 39fb208 | fix(build): embed the local Web UI in the desktop sidecar; test(server): reject an empty embedded UI manifest | 261202-1430-39fb208-dirty | 261202-1430-39fb208-dirty |
 | 2026-12-02 15:43 | 261202-1543-e7f11b9-dirty | e7f11b9 | test(e2e): migrate fixtures to V1; docs: document the server-owned LAN boundary; docs: scope dual listeners to the embedded server; fix(build): embed the Web UI in the desktop sidecar | 261202-1543-e7f11b9-dirty | 261202-1543-e7f11b9-dirty |
+| 2026-12-02 17:07 | crewstation-brand-phase1-manual | - | feat(brand): rename user-facing product surfaces to CrewStation; keep technical identifiers unchanged | 未构建 | 未构建 |

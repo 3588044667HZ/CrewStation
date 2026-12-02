@@ -1,6 +1,6 @@
-# OpenCode Backup Server
+# CrewStation Backup Server
 
-一个只依赖 Python 3.10+ 标准库的独立备份服务器，用于接收 OpenCode 客户端上传的分块备份。设计目标是：单机长期运行、按用户隔离、追加写友好、能从机械盘损坏中明确报错，而不是静默返回坏数据。
+一个只依赖 Python 3.10+ 标准库的独立备份服务器，用于接收 CrewStation 客户端上传的分块备份。设计目标是：单机长期运行、按用户隔离、追加写友好、能从机械盘损坏中明确报错，而不是静默返回坏数据。
 
 服务器不做 TLS，默认只监听 `127.0.0.1`。对局域网或 Tailscale 暴露时，请按本文的安全建议限制来源，并由 Tailscale 或反向代理终止 TLS。
 
@@ -21,7 +21,7 @@
 - 只读全量自检 `verify`：逐条校验 pack 的 magic、长度、CRC32、SHA-256，并与索引和快照交叉核对。
 - 磁盘空间低于 2 GiB 时拒绝新 chunk（HTTP 507）。
 
-备份数据可能包含 OpenCode 的凭据和配置。服务端按 chunk 原样存储，不解析内容；请把整个数据目录视为敏感数据。
+备份数据可能包含 CrewStation 的凭据和配置。服务端按 chunk 原样存储，不解析内容；请把整个数据目录视为敏感数据。
 
 ## 文件与目录
 
@@ -141,7 +141,7 @@ python server.py serve --data-dir .\data --host 0.0.0.0 --port 8787
 然后用 Windows 防火墙限制来源，例如只允许私有网段：
 
 ```powershell
-New-NetFirewallRule -DisplayName "OpenCode Backup (LAN)" `
+New-NetFirewallRule -DisplayName "CrewStation Backup (LAN)" `
   -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8787 `
   -RemoteAddress 192.168.0.0/16
 ```
@@ -358,7 +358,7 @@ WD Purple 是机械监控盘，适合顺序、追加写；本项目针对这一�
 
 客户端尚未包含在本目录中。建议的每日流程：
 
-1. 计算当前 OpenCode 数据目录的 chunk（建议 1 MiB 左右；服务端上限 16 MiB）。
+1. 计算当前数据目录的 chunk（建议 1 MiB 左右；服务端上限 16 MiB）。
 2. 逐块 `PUT`，已存在的块会返回 `204`。
 3. 上传完成后构造 manifest，`POST /v1/users/{user}/snapshots`。
 4. 如果快照创建返回 `400 missing_chunk`，回到第 2 步重传缺失块。
@@ -475,11 +475,11 @@ python server.py verify --data-dir .\data --quarantine
    - 或执行 `verify --quarantine` 后让客户端重新上传该 chunk；
    - 如果同一位置反复出现损坏，检查磁盘 SMART 并考虑更换备份盘。
 
-6. 恢复后核对文件大小、哈希和 OpenCode 能否正常启动。
+6. 恢复后核对文件大小、哈希和 CrewStation 能否正常启动。
 
 ## 安全与隐私
 
-- **备份数据含凭据**：manifest 和 chunk 可能包含 OpenCode 的数据库、配置、token、API key 等。数据目录不应放在公共共享目录。
+- **备份数据含凭据**：manifest 和 chunk 可能包含 CrewStation 的数据库、配置、token、API key 等。数据目录不应放在公共共享目录。
 - 服务器只做 scrypt 哈希保存密码/token；不会把明文凭据写入 `users.json`、`admin.json` 或日志。
 - 管理员后台返回的 token 只出现一次；请立即保存到密码管理器。
 - Windows 上 `chmod 0600` 只是尽力而为；建议用 NTFS ACL 限制数据目录，例如：

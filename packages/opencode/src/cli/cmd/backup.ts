@@ -234,7 +234,7 @@ const RestorePlanCommand = effectCmd({
 
 export const BackupCommand = effectCmd({
   command: "backup",
-  describe: "back up and restore OpenCode data",
+  describe: "back up and restore CrewStation data",
   instance: false,
   builder: (yargs: Argv) =>
     yargs.command(SetupCommand).command(RunCommand).command(StatusCommand).command(ListCommand).command(PullCommand).command(RestorePlanCommand).demandCommand(),

@@ -160,7 +160,7 @@ if (deployDir) {
   if (!statFrom?.isDirectory()) throw new Error(`未找到打包产物: ${from}`)
   const target = path.resolve(deployDir)
   step(`部署到 ${target}`)
-  console.log("  提示：请先完全退出目标目录里正在运行的 OpenCode，否则文件占用会导致复制失败")
+  console.log("  提示：请先完全退出目标目录里正在运行的 CrewStation，否则文件占用会导致复制失败")
   await cp(from, target, { recursive: true, force: true })
 }
 

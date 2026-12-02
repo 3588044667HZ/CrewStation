@@ -2,13 +2,20 @@
 setlocal EnableExtensions
 
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-set "LNK=%STARTUP%\OpenCode Server.lnk"
+set "LNK=%STARTUP%\CrewStation Server.lnk"
+set "LEGACY_LNK=%STARTUP%\OpenCode Server.lnk"
 
 if exist "%LNK%" (
-  echo [OpenCode] Autostart: enabled
-  echo [OpenCode] Shortcut: %LNK%
+  echo [CrewStation] Autostart: enabled
+  echo [CrewStation] Shortcut: %LNK%
   exit /b 0
 )
 
-echo [OpenCode] Autostart: disabled
+if exist "%LEGACY_LNK%" (
+  echo [CrewStation] Autostart: enabled (legacy)
+  echo [CrewStation] Shortcut: %LEGACY_LNK%
+  exit /b 0
+)
+
+echo [CrewStation] Autostart: disabled
 exit /b 0

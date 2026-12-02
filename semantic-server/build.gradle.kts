@@ -44,7 +44,7 @@ tasks.withType<JavaCompile>().configureEach {
 intellijPlatform {
   pluginConfiguration {
     id = "opencode.semantic"
-    name = "OpenCode Semantic Server"
+    name = "CrewStation Semantic Server"
     version = "0.1.0"
     vendor {
       name = "opencode"

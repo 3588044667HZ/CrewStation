@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 
-rem Starts the standalone OpenCode server without the Electron GUI.
+rem Starts the standalone CrewStation server without the Electron GUI.
 rem Default: 127.0.0.1:4096, no autostart configuration is changed.
 rem Place this file next to opencode-server.exe / opencode.exe, or set OPENCODE_SERVER_EXE.
 
@@ -27,8 +27,8 @@ if not defined SERVER_EXE (
 )
 
 if not defined SERVER_EXE (
-  echo [OpenCode] Could not find opencode-server.exe or opencode.exe.
-  echo [OpenCode] Place this script next to the executable or set OPENCODE_SERVER_EXE.
+  echo [CrewStation] Could not find opencode-server.exe or opencode.exe.
+  echo [CrewStation] Place this script next to the executable or set OPENCODE_SERVER_EXE.
   if not defined SILENT pause
   exit /b 1
 )
@@ -42,11 +42,11 @@ set "ERR_LOG=%LOG_DIR%\server.err.log"
 call :health
 if not errorlevel 1 goto already_running
 
-echo [OpenCode] Starting server at http://%HOST%:%PORT%
+echo [CrewStation] Starting server at http://%HOST%:%PORT%
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$p = Start-Process -FilePath $env:SERVER_EXE -ArgumentList @('serve','--port',$env:PORT,'--hostname',$env:HOST) -WindowStyle Hidden -PassThru -RedirectStandardOutput $env:OUT_LOG -RedirectStandardError $env:ERR_LOG; $p.Id | Set-Content -NoNewline $env:PID_FILE"
 if errorlevel 1 (
-  echo [OpenCode] Failed to start the server.
+  echo [CrewStation] Failed to start the server.
   if not defined SILENT pause
   exit /b 1
 )
@@ -57,19 +57,19 @@ for /L %%I in (1,1,60) do (
   timeout /t 1 /nobreak >nul
 )
 
-echo [OpenCode] Server did not become healthy within 60 seconds.
-echo [OpenCode] Check logs: %ERR_LOG%
+echo [CrewStation] Server did not become healthy within 60 seconds.
+echo [CrewStation] Check logs: %ERR_LOG%
 if not defined SILENT pause
 exit /b 1
 
 :ready
-echo [OpenCode] Server ready: http://%HOST%:%PORT%
+echo [CrewStation] Server ready: http://%HOST%:%PORT%
 if "%OPEN_BROWSER%"=="1" start "" "http://%HOST%:%PORT%"
 if not defined SILENT pause
 exit /b 0
 
 :already_running
-echo [OpenCode] Server is already running: http://%HOST%:%PORT%
+echo [CrewStation] Server is already running: http://%HOST%:%PORT%
 if "%OPEN_BROWSER%"=="1" start "" "http://%HOST%:%PORT%"
 if not defined SILENT pause
 exit /b 0
