@@ -1,7 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512"><svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="512" height="512" fill="#131010"></rect>
-<path d="M320 224V352H192V224H320Z" fill="#5A5858"></path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"></path>
-</svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
-@media (prefers-color-scheme: dark) { :root { filter: none; } }
-</style></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+<rect width="512" height="512" rx="105" fill="#0B0D12"/>
+<g transform="translate(256 256)">
+<g stroke="#5EEAD4" stroke-width="32" stroke-linecap="round" fill="none">
+<path d="M-166 -96A166 166 0 0 1 -96 -166"/>
+<path d="M96 -166A166 166 0 0 1 166 -96"/>
+<path d="M166 96A166 166 0 0 1 96 166"/>
+<path d="M-96 166A166 166 0 0 1 -166 96"/>
+</g>
+<circle cx="0" cy="-165" r="17" fill="#5EEAD4"/>
+<circle cx="165" cy="0" r="17" fill="#5EEAD4"/>
+<circle cx="0" cy="165" r="17" fill="#5EEAD4"/>
+<circle cx="-165" cy="0" r="17" fill="#5EEAD4"/>
+<circle r="71" fill="#A78BFA"/>
+<circle r="22" fill="#F8FAFC"/>
+</g>
+</svg>

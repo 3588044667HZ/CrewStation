@@ -153,7 +153,7 @@ const AppearanceSection: Component<{ controller: AppearanceSettingsController }>
           description={
             <>
               {language.t("settings.general.row.theme.description")}{" "}
-              <ExternalLink class="settings-v2-link" href="https://opencode.ai/docs/themes/">
+              <ExternalLink class="settings-v2-link" href="https://github.com/3588044667HZ/opencode-modify#readme">
                 {language.t("common.learnMore")}
               </ExternalLink>
             </>

@@ -478,7 +478,7 @@ export const SettingsGeneral: Component = () => {
           description={
             <>
               {language.t("settings.general.row.theme.description")}{" "}
-              <ExternalLink href="https://opencode.ai/docs/themes/">{language.t("common.learnMore")}</ExternalLink>
+              <ExternalLink href="https://github.com/3588044667HZ/opencode-modify#readme">{language.t("common.learnMore")}</ExternalLink>
             </>
           }
         >

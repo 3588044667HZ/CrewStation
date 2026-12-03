@@ -167,3 +167,5 @@
 | 2026-12-02 22:11 | 261202-2211-d69b66a-dirty | d69b66a | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-2211-d69b66a-dirty | - |
 | 2026-12-02 22:19 | 261202-2218-94d7711-dirty | 94d7711 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-2218-94d7711-dirty | - |
 | 2026-12-02 22:53 | 261202-2252-47cab47-dirty | 47cab47 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261202-2252-47cab47-dirty | - |
+| 2026-12-03 08:45 | 261203-0845-1cfe746 | 1cfe746 | feat(db): separate CrewStation and legacy databases | 261203-0845-1cfe746 | 261203-0845-1cfe746 |
+| 2026-12-03 09:13 | 261203-0912-1cfe746-dirty | 1cfe746 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261203-0912-1cfe746-dirty | - |
