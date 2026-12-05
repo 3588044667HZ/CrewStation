@@ -25,7 +25,7 @@ function resolveAppRoot(base: string) {
 
 const data = resolveAppRoot(xdgData!)
 const cache = resolveAppRoot(xdgCache!)
-const config = resolveAppRoot(xdgConfig!)
+const config = path.join(xdgConfig!, app)
 const state = resolveAppRoot(xdgState!)
 const tmp = resolveAppRoot(os.tmpdir())
 

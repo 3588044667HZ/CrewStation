@@ -287,6 +287,17 @@ it.instance(
   },
 )
 
+it.instance("bundled DeepSeek catalog includes image-capable V4.1 Flash 1017", () =>
+  Effect.gen(function* () {
+    yield* setProcessEnv("DEEPSEEK_API_KEY", "test-api-key")
+    const providers = yield* list
+    const model = providers[ProviderV2.ID.make("deepseek")].models["deepseek-flash"]
+    expect(model.name).toBe("DeepSeek V4.1 Flash 1017")
+    expect(model.capabilities.attachment).toBe(true)
+    expect(model.capabilities.input.image).toBe(true)
+  }),
+)
+
 it.instance(
   "env variable takes precedence, config merges options",
   Effect.gen(function* () {
@@ -1977,7 +1988,7 @@ const provideMultiInstance = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
 it.effect("plugin config providers persist after instance dispose", () =>
   Effect.gen(function* () {
     const dir = yield* tmpdirScoped()
-    const configDir = path.join(dir, ".opencode")
+    const configDir = path.join(dir, ".crewstation")
     const root = path.join(configDir, "plugin")
     yield* Effect.promise(() => mkdir(root, { recursive: true }))
     yield* Effect.promise(() => markPluginDependenciesReady(configDir))
@@ -2034,7 +2045,7 @@ it.instance(
   "plugin config enabled and disabled providers are honored",
   Effect.gen(function* () {
     const instance = yield* TestInstance
-    const configDir = path.join(instance.directory, ".opencode")
+    const configDir = path.join(instance.directory, ".crewstation")
     const root = path.join(configDir, "plugin")
     yield* Effect.promise(() => mkdir(root, { recursive: true }))
     yield* Effect.promise(() => markPluginDependenciesReady(configDir))
@@ -2115,4 +2126,87 @@ it.effect("opencode loader keeps paid models when auth exists", () =>
     expect(none).toBe(0)
     expect(keyedCount).toBeGreaterThan(0)
   }).pipe(provideMultiInstance),
+)
+
+const revisionCatalogVersion = { value: 0 }
+const revisionCatalog: Record<string, ModelsDev.Provider> = {
+  acme: {
+    id: "acme",
+    name: "Acme",
+    env: ["ACME_API_KEY"],
+    npm: "@ai-sdk/openai-compatible",
+    api: "https://api.acme.test/v1",
+    models: {
+      "acme-1": {
+        id: "acme-1",
+        name: "Acme One",
+        family: "acme",
+        release_date: "2026-01-01",
+        attachment: false,
+        reasoning: false,
+        temperature: true,
+        tool_call: true,
+        limit: { context: 128000, output: 8192 },
+      },
+    },
+  },
+}
+
+const revisionModels = Layer.succeed(
+  ModelsDev.Service,
+  ModelsDev.Service.of({
+    get: () => Effect.sync(() => revisionCatalog),
+    refresh: () => Effect.void,
+    revision: () => Effect.sync(() => revisionCatalogVersion.value),
+  }),
+)
+
+const revisionLayer = LayerNode.compile(
+  LayerNode.group([
+    Provider.node,
+    FSUtil.node,
+    Env.node,
+    Config.node,
+    Auth.node,
+    Plugin.node,
+    ModelsDev.node,
+    RuntimeFlags.node,
+  ]),
+  [
+    [ModelsDev.node, revisionModels],
+    [RuntimeFlags.node, RuntimeFlags.layer({})],
+  ],
+)
+
+const itRevision = testEffect(revisionLayer)
+
+itRevision.instance("rebuilds provider state after the model catalog revision changes", () =>
+  Effect.gen(function* () {
+    yield* setProcessEnv("ACME_API_KEY", "test-key")
+    const first = yield* list
+    expect(first[ProviderV2.ID.make("acme")].models["acme-1"]).toBeDefined()
+    expect(first[ProviderV2.ID.make("acme")].models["acme-2"]).toBeUndefined()
+
+    revisionCatalog.acme = {
+      ...revisionCatalog.acme,
+      models: {
+        ...revisionCatalog.acme.models,
+        "acme-2": {
+          id: "acme-2",
+          name: "Acme Two",
+          family: "acme",
+          release_date: "2026-02-01",
+          attachment: true,
+          reasoning: true,
+          temperature: true,
+          tool_call: true,
+          limit: { context: 256000, output: 16384 },
+        },
+      },
+    }
+    revisionCatalogVersion.value++
+
+    const next = yield* list
+    expect(next[ProviderV2.ID.make("acme")].models["acme-2"]).toBeDefined()
+  }),
 )

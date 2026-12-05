@@ -25,12 +25,12 @@ export interface SourceFile {
   readonly content?: Uint8Array
 }
 
-const CONFIG_FILES = ["opencode.json", "opencode.jsonc", "config.json", "tui.json", "tui.jsonc"]
+const CONFIG_FILES = ["crewstation.json", "crewstation.jsonc", "config.json", "tui.json", "tui.jsonc"]
 const PROJECT_FILES = [
-  "opencode.json",
-  "opencode.jsonc",
-  path.join(".opencode", "opencode.json"),
-  path.join(".opencode", "opencode.jsonc"),
+  "crewstation.json",
+  "crewstation.jsonc",
+  path.join(".crewstation", "crewstation.json"),
+  path.join(".crewstation", "crewstation.jsonc"),
 ]
 
 export async function enumerate(roots: Roots, options: Options): Promise<SourceFile[]> {

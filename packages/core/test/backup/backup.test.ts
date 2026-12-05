@@ -72,7 +72,7 @@ describe("backup engine", () => {
     process.env.OPENCODE_BACKUP_TOKEN = ""
     try {
       await write(
-        path.join(roots.config, "opencode.jsonc"),
+        path.join(roots.config, "crewstation.jsonc"),
         JSON.stringify({
           backup: {
             enabled: true,
@@ -152,7 +152,7 @@ describe("backup engine", () => {
     process.env.OPENCODE_BACKUP_TOKEN = ""
     try {
       await write(
-        path.join(roots.config, "opencode.json"),
+        path.join(roots.config, "crewstation.json"),
         JSON.stringify({ backup: { enabled: true, server: server.url, username: "alice" } }),
       )
       await BackupSettings.writeAuth(roots.state, {
@@ -205,7 +205,7 @@ describe("backup engine", () => {
         source: { hostname: "test", opencode_version: "1.0.0" },
         files: [
           { path: "data/auth.json", size: 1, sha256: "a".repeat(64), chunks: ["a".repeat(64)] },
-          { path: "config/opencode.jsonc", size: 1, sha256: "a".repeat(64), chunks: ["a".repeat(64)] },
+          { path: "config/crewstation.jsonc", size: 1, sha256: "a".repeat(64), chunks: ["a".repeat(64)] },
         ],
         total_bytes: 2,
       }
@@ -213,8 +213,8 @@ describe("backup engine", () => {
       const steps = await useBackup(roots, (backup) => backup.restorePlan({ from: out }))
       expect(steps.join("\n")).toContain("Stop every running opencode")
       expect(steps.join("\n")).toContain(path.join(roots.data, "auth.json"))
-      expect(steps.join("\n")).toContain(path.join(roots.config, "opencode.jsonc"))
-      await expect(fs.access(path.join(roots.config, "opencode.jsonc"))).rejects.toThrow()
+      expect(steps.join("\n")).toContain(path.join(roots.config, "crewstation.jsonc"))
+      await expect(fs.access(path.join(roots.config, "crewstation.jsonc"))).rejects.toThrow()
     } finally {
       await tmp[Symbol.asyncDispose]()
     }
@@ -249,7 +249,7 @@ describe("backup engine", () => {
     process.env.OPENCODE_BACKUP_TOKEN = ""
     try {
       await write(
-        path.join(roots.config, "opencode.jsonc"),
+        path.join(roots.config, "crewstation.jsonc"),
         JSON.stringify({ backup: { enabled: true, server: server.url, username: "alice" } }),
       )
       await BackupSettings.writeAuth(roots.state, { server: server.url, username: "alice", method: "token", secret: "test-token" })

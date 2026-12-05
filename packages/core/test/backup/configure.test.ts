@@ -37,7 +37,7 @@ function configure(
 }
 
 async function config(roots: { config: string }) {
-  const text = await fs.readFile(path.join(roots.config, "opencode.jsonc"), "utf8")
+  const text = await fs.readFile(path.join(roots.config, "crewstation.jsonc"), "utf8")
   return JSON.parse(text) as { backup?: Record<string, unknown> }
 }
 
@@ -147,7 +147,7 @@ describe("backup configure", () => {
       await expect(
         configure(roots, { server: "https://backup.example.com", username: "alice", schedule: "not a cron" }),
       ).rejects.toBeDefined()
-      await expect(fs.stat(path.join(roots.config, "opencode.jsonc"))).rejects.toBeDefined()
+      await expect(fs.stat(path.join(roots.config, "crewstation.jsonc"))).rejects.toBeDefined()
       expect(await BackupSettings.readAuth(roots.state)).toBeUndefined()
     } finally {
       await tmp[Symbol.asyncDispose]()

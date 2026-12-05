@@ -29,10 +29,11 @@ export function enabledByExperimental(input: string) {
 
 // Lowest to highest priority. CrewStation names override legacy OpenCode names,
 // and .jsonc overrides .json inside each family.
-export const configFiles = ["opencode.json", "opencode.jsonc", "crewstation.json", "crewstation.jsonc"]
+export const configFiles = ["crewstation.json", "crewstation.jsonc"]
+export const globalConfigFiles = ["crewstation.json", "crewstation.jsonc"]
 // Highest priority first. Used when only one existing file should be selected.
 export const configSearchFiles = [...configFiles].reverse()
-export const configDirectories = [".crewstation", ".opencode"]
+export const configDirectories = [".crewstation"]
 
 export function isConfigDirectory(input: string) {
   return configDirectories.includes(input)

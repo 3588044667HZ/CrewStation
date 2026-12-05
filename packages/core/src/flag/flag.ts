@@ -74,6 +74,9 @@ export const Flag = {
   get OPENCODE_PERMISSION() {
     return Identity.env("PERMISSION")
   },
+  get OPENCODE_PERMISSION_TIMEOUT() {
+    return Identity.env("PERMISSION_TIMEOUT")
+  },
   get OPENCODE_PLUGIN_META_FILE() {
     return Identity.env("PLUGIN_META_FILE")
   },

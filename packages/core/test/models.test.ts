@@ -285,6 +285,26 @@ describe("ModelsDev Service", () => {
     }),
   )
 
+  it.live("refresh(true) advances the catalog revision", () =>
+    Effect.gen(function* () {
+      yield* writeCache(fixture)
+      const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
+      const result = yield* withFetch(
+        provided(
+          state,
+          Effect.gen(function* () {
+            const svc = yield* ModelsDev.Service
+            const before = yield* svc.revision()
+            yield* svc.refresh(true)
+            const after = yield* svc.revision()
+            return { before, after }
+          }),
+        ),
+      )
+      expect(result.after).toBe(result.before + 1)
+    }),
+  )
+
   it.live("refresh(false) skips fetch when on-disk file is fresh", () =>
     Effect.gen(function* () {
       // Fresh: mtime within the 5-minute TTL.

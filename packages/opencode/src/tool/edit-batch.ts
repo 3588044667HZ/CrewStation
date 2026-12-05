@@ -63,7 +63,7 @@ export const EditBatchTool = Tool.define(
           yield* ctx.ask({
             permission: "edit",
             patterns: [relative],
-            always: ["*"],
+            always: [relative],
             metadata: {
               filepath,
             },

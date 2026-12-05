@@ -106,7 +106,16 @@ async function readState(file: string): Promise<State | undefined> {
 
 async function writeState(file: string, state: State) {
   await mkdir(path.dirname(file), { recursive: true })
-  await Bun.write(file, JSON.stringify(state, null, 2) + "\n")
+  await Bun.write(file, JSON.stringify({ ...state, builtAt: Date.now() }, null, 2) + "\n")
+}
+
+async function assertFresh(label: string, state: State, files: string[]) {
+  for (const file of files) {
+    const info = await stat(file).catch(() => undefined)
+    if (!info?.isFile()) throw new Error(`${label} artifact missing: ${file}`)
+    if (info.mtimeMs > state.builtAt + 5_000)
+      throw new Error(`${label} artifacts changed after the build state was written; rebuild ${label} before packaging`)
+  }
 }
 
 function platformTarget() {
@@ -206,6 +215,17 @@ async function desk(installer: boolean, deployDir: string | undefined) {
   if (!backendState || !frontendState) throw new Error("missing backend/frontend build state")
   if (backendState.id !== frontendState.id)
     throw new Error(`build ID mismatch: backend=${backendState.id} frontend=${frontendState.id}`)
+  const names = cliNames()
+  await assertFresh("backend", backendState, [
+    path.join(opencodeDir, "dist/node/node.js"),
+    path.join(desktopDir, "resources", names.resource),
+    path.join(desktopDir, "resources", names.aliasResource),
+  ])
+  await assertFresh("frontend", frontendState, [
+    path.join(desktopDir, "out/main/index.js"),
+    path.join(desktopDir, "out/main/sidecar.js"),
+    path.join(desktopDir, "out/renderer/index.html"),
+  ])
   step(`desktop package ${backendState.id}`)
 
   await $`bun ./scripts/copy-icons.ts ${channel}`.cwd(desktopDir)

@@ -1,5 +1,5 @@
 import path from "path"
-import { Context, Duration, Effect, Layer, Option, Schedule, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Option, Ref, Schedule, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { ModelsDev } from "@crewstation/schema/models-dev"
 import { Global } from "./global"
@@ -138,6 +138,7 @@ declare const OPENCODE_MODELS_DEV: Record<string, Provider> | undefined
 export interface Interface {
   readonly get: () => Effect.Effect<Record<string, Provider>>
   readonly refresh: (force?: boolean) => Effect.Effect<void>
+  readonly revision: () => Effect.Effect<number>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/ModelsDev") {}
@@ -147,6 +148,7 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FSUtil.Service
     const events = yield* EventV2.Service
+    const revision = yield* Ref.make(0)
     const http = HttpClient.filterStatusOk(
       (yield* HttpClient.HttpClient).pipe(
         HttpClient.retryTransient({
@@ -256,6 +258,7 @@ const layer = Layer.effect(
           if (!force && (yield* fresh())) return
           yield* fetchAndWrite()
           yield* invalidate
+          yield* Ref.update(revision, (value) => value + 1)
           yield* events.publish(Event.Refreshed, {})
         }),
       ).pipe(
@@ -269,7 +272,7 @@ const layer = Layer.effect(
       yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced("60 minutes")), Effect.ignore))
     }
 
-    return Service.of({ get, refresh })
+    return Service.of({ get, refresh, revision: () => Ref.get(revision) })
   }),
 )
 

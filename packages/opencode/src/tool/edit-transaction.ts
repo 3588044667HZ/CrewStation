@@ -75,7 +75,7 @@ export const EditTransactionTool = Tool.define(
           yield* ctx.ask({
             permission: "edit",
             patterns: relatives,
-            always: ["*"],
+            always: relatives,
             metadata: { filepaths: requests.map((item) => item.filepath) },
           })
 

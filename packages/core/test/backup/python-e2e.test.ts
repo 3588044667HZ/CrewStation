@@ -60,7 +60,7 @@ suite("backup-server python e2e", () => {
       db.close()
       await fs.writeFile(path.join(roots.data, "auth.json"), '{"token":"snapshot-secret"}')
       await fs.writeFile(
-        path.join(roots.config, "opencode.jsonc"),
+        path.join(roots.config, "crewstation.jsonc"),
         JSON.stringify({ backup: { enabled: true, server: base, username: "alice" } }),
       )
       await BackupSettings.writeAuth(roots.state, { server: base, username: "alice", method: "token", secret: token })

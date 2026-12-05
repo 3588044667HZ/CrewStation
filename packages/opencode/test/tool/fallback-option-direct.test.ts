@@ -21,7 +21,7 @@ import { ProviderV2 } from "@crewstation/core/provider"
 import { ModelV2 } from "@crewstation/core/model"
 
 const configLayer = TestConfig.layer({
-  directories: () => InstanceState.directory.pipe(Effect.map((dir) => [path.join(dir, ".opencode")])),
+  directories: () => InstanceState.directory.pipe(Effect.map((dir) => [path.join(dir, ".crewstation")])),
 })
 
 const root = LayerNode.group([ToolRegistry.node, Agent.node, Truncate.node])

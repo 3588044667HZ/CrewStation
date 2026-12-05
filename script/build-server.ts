@@ -94,8 +94,10 @@ if (process.platform === "win32") {
   console.log(`  launch: ${path.join(binDir, "start-server.bat")}`)
   console.log(`  autostart: ${path.join(binDir, "enable-autostart.bat")}（默认不启用）`)
 }
-await appendFile(
-  path.join(root, "BUILD.md"),
-  `| ${time} | ${buildId} | ${sha} | feat(script): build:server 构建 standalone server（${noWeb ? "无 Web UI" : "嵌入 Web UI"}）+ Windows 启动器；输出 dist-server | ${buildId} | - |\n`,
-  "utf8",
-)
+if (!process.env.OPENCODE_SKIP_BUILD_LOG) {
+  await appendFile(
+    path.join(root, "BUILD.md"),
+    `| ${time} | ${buildId} | ${sha} | feat(script): build:server 构建 standalone server\uFFFD?{noWeb ? "\uFFFD?Web UI" : "嵌入 Web UI"}\uFFFD? Windows 启动器；输出 dist-server | ${buildId} | - |\n`,
+    "utf8",
+  )
+}

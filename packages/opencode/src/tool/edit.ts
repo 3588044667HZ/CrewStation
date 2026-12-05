@@ -103,7 +103,7 @@ export const EditTool = Tool.define(
                 yield* ctx.ask({
                   permission: "edit",
                   patterns: [path.relative(instance.worktree, filePath)],
-                  always: ["*"],
+                  always: [path.relative(instance.worktree, filePath)],
                   metadata: {
                     filepath: filePath,
                     diff,
@@ -146,7 +146,7 @@ export const EditTool = Tool.define(
               yield* ctx.ask({
                 permission: "edit",
                 patterns: [path.relative(instance.worktree, filePath)],
-                always: ["*"],
+                always: [path.relative(instance.worktree, filePath)],
                 metadata: {
                   filepath: filePath,
                   diff,

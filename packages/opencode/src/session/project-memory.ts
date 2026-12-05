@@ -15,7 +15,7 @@ type Facts = {
 
 const ignoredDirectories = new Set([
   ".git",
-  ".opencode",
+  ".crewstation",
   ".next",
   ".nuxt",
   ".svelte-kit",
@@ -35,7 +35,7 @@ export const ensureProjectMemory = Effect.fn("ProjectMemory.ensure")(function* (
   fs: FSUtil.Interface,
 ) {
   if (process.env.OPENCODE_DISABLE_PROJECT_MEMORY === "1") return
-  const target = path.join(directory, ".opencode", "memory.md")
+  const target = path.join(directory, ".crewstation", "memory.md")
   if (yield* fs.existsSafe(target)) return
 
   // Do not create a competing instruction file when the project already has one.

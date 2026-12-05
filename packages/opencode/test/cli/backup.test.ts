@@ -29,7 +29,7 @@ describe("opencode backup CLI", () => {
         expect(result.stdout).not.toContain("secret-token")
         expect(result.stderr).not.toContain("secret-token")
 
-        const configPath = path.join(home, ".config", "crewstation", "opencode.jsonc")
+        const configPath = path.join(home, ".config", "crewstation", "crewstation.jsonc")
         const configText = yield* Effect.promise(() => Bun.file(configPath).text())
         const config = JSON.parse(configText)
         expect(config.backup).toEqual({
@@ -73,7 +73,7 @@ describe("opencode backup CLI", () => {
         expect(second.stderr).toContain("different server or username")
 
         const config = JSON.parse(
-          yield* Effect.promise(() => Bun.file(path.join(home, ".config", "crewstation", "opencode.jsonc")).text()),
+          yield* Effect.promise(() => Bun.file(path.join(home, ".config", "crewstation", "crewstation.jsonc")).text()),
         )
         expect(config.backup.server).toBe("http://127.0.0.1:9")
       }),
@@ -173,7 +173,7 @@ describe("opencode backup CLI", () => {
           expect(stderr).not.toContain("super-secret-password-123")
 
           const configText = yield* Effect.promise(() =>
-            Bun.file(path.join(home, ".config", "crewstation", "opencode.jsonc")).text(),
+            Bun.file(path.join(home, ".config", "crewstation", "crewstation.jsonc")).text(),
           )
           expect(configText).not.toContain("super-secret-password-123")
           const authText = yield* Effect.promise(() =>

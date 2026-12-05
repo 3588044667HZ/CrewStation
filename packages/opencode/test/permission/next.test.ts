@@ -11,6 +11,7 @@ import { InstanceStore } from "../../src/project/instance-store"
 import { TestInstance, tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 import { MessageID, SessionID } from "../../src/session/schema"
+import { SessionStore } from "@crewstation/core/session/store"
 import { AppNodeBuilder } from "@crewstation/core/effect/app-node-builder"
 import { LayerNode } from "@crewstation/core/effect/layer-node"
 
@@ -21,14 +22,22 @@ const env = AppNodeBuilder.build(
 )
 const it = testEffect(env)
 
+const autoApproveConfig: { value: unknown } = { value: { auto_approve: true } }
+const autoApproveSessions = new Map<string, { id: string; parentID?: string }>()
 const autoApproveEnv = AppNodeBuilder.build(
   LayerNode.group([Permission.node, Config.node, EventV2Bridge.node, CrossSpawnSpawner.node, InstanceStore.node]),
   [
     [InstanceStore.bootstrapNode, noopBootstrap],
     [
+      SessionStore.node,
+      Layer.mock(SessionStore.Service, {
+        get: (id) => Effect.sync(() => autoApproveSessions.get(id) as never),
+      }),
+    ],
+    [
       Config.node,
       Layer.mock(Config.Service, {
-        getGlobal: () => Effect.succeed({ auto_approve: true } as never),
+        getGlobal: () => Effect.sync(() => autoApproveConfig.value as never),
       }),
     ],
   ],
@@ -93,6 +102,7 @@ itAutoApprove.instance(
   "ask - auto-approves ask requests from global config",
   () =>
     Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: true }
       const result = yield* ask({
         sessionID: SessionID.make("session_test"),
         permission: "external_directory",
@@ -112,6 +122,7 @@ itAutoApprove.instance(
   "ask - auto-approve does not override explicit deny rules",
   () =>
     Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: true }
       const err = yield* fail(
         ask({
           sessionID: SessionID.make("session_test"),
@@ -124,6 +135,199 @@ itAutoApprove.instance(
       )
 
       expect(err).toBeInstanceOf(PermissionV1.DeniedError)
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - auto-approves matching session policy",
+  () =>
+    Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: { sessions: { session_test: true } } }
+      const result = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      })
+      expect(result).toBeUndefined()
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - inherits auto-approve from a parent session",
+  () =>
+    Effect.gen(function* () {
+      const parent = SessionID.make("ses_parent")
+      const child = SessionID.make("ses_child")
+      autoApproveSessions.set(parent, { id: parent })
+      autoApproveSessions.set(child, { id: child, parentID: parent })
+      yield* Effect.addFinalizer(() => Effect.sync(() => autoApproveSessions.clear()))
+      autoApproveConfig.value = { auto_approve: { sessions: { [parent]: true } } }
+      const result = yield* ask({
+        sessionID: child,
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      })
+      expect(result).toBeUndefined()
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - child session deny overrides parent auto-approve",
+  () =>
+    Effect.gen(function* () {
+      const parent = SessionID.make("ses_parent")
+      const child = SessionID.make("ses_child")
+      autoApproveSessions.set(parent, { id: parent })
+      autoApproveSessions.set(child, { id: child, parentID: parent })
+      yield* Effect.addFinalizer(() => Effect.sync(() => autoApproveSessions.clear()))
+      autoApproveConfig.value = {
+        auto_approve: { sessions: { [parent]: true, [child]: false } },
+      }
+      const fiber = yield* ask({
+        sessionID: child,
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      yield* rejectAll()
+      yield* Fiber.await(fiber)
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - auto-approves matching directory policy",
+  () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      autoApproveConfig.value = { auto_approve: { directories: { [test.directory]: true } } }
+      const result = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      })
+      expect(result).toBeUndefined()
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - session policy overrides global auto-approve",
+  () =>
+    Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: { global: true, sessions: { session_test: false } } }
+      const fiber = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      yield* rejectAll()
+      yield* Fiber.await(fiber)
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - directory policy overrides global auto-approve",
+  () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      autoApproveConfig.value = { auto_approve: { global: true, directories: { [test.directory]: false } } }
+      const fiber = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      yield* rejectAll()
+      yield* Fiber.await(fiber)
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - publishes auto-approved event",
+  () =>
+    Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: true }
+      const events = yield* EventV2Bridge.Service
+      const seen = yield* Deferred.make<{ permission: string; patterns: string[]; scope: string }>()
+      const unsub = yield* events.listen((event) => {
+        if (event.type === Permission.Event.AutoApproved.type)
+          Deferred.doneUnsafe(
+            seen,
+            Effect.succeed(event.data as { permission: string; patterns: string[]; scope: string }),
+          )
+        return Effect.void
+      })
+      yield* Effect.addFinalizer(() => unsub)
+
+      const result = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      })
+      expect(result).toBeUndefined()
+      expect(
+        yield* Deferred.await(seen).pipe(
+          Effect.timeoutOrElse({
+            duration: "1 second",
+            orElse: () => Effect.fail(new Error("timed out waiting for auto-approved event")),
+          }),
+        ),
+      ).toMatchObject({ permission: "bash", patterns: ["ls"], scope: "global" })
+    }),
+  { git: true },
+)
+
+itAutoApprove.instance(
+  "ask - re-evaluates pending requests after the policy changes",
+  () =>
+    Effect.gen(function* () {
+      autoApproveConfig.value = { auto_approve: false }
+      const events = yield* EventV2Bridge.Service
+      const fiber = yield* ask({
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      autoApproveConfig.value = { auto_approve: true }
+      yield* events.publish(Permission.Event.PolicyUpdated, {})
+      yield* Fiber.join(fiber)
+      expect(yield* list()).toHaveLength(0)
     }),
   { git: true },
 )
@@ -666,6 +870,40 @@ it.instance(
 )
 
 it.instance(
+  "ask - times out when no client replies",
+  () =>
+    Effect.gen(function* () {
+      const err = yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const previous = process.env.OPENCODE_PERMISSION_TIMEOUT
+          process.env.OPENCODE_PERMISSION_TIMEOUT = "50"
+          return previous
+        }),
+        () =>
+          fail(
+            ask({
+              sessionID: SessionID.make("session_test"),
+              permission: "bash",
+              patterns: ["ls"],
+              metadata: {},
+              always: [],
+              ruleset: [{ permission: "bash", pattern: "*", action: "ask" }],
+            }),
+          ),
+        (previous) =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env.OPENCODE_PERMISSION_TIMEOUT
+            else process.env.OPENCODE_PERMISSION_TIMEOUT = previous
+          }),
+      )
+
+      expect(err).toBeInstanceOf(PermissionV1.TimedOutError)
+      expect(yield* list()).toHaveLength(0)
+    }),
+  { git: true },
+)
+
+it.instance(
   "ask - adds request to pending list",
   () =>
     Effect.gen(function* () {
@@ -846,7 +1084,7 @@ it.instance(
       yield* Fiber.join(fiber)
 
       const result = yield* ask({
-        sessionID: SessionID.make("session_test2"),
+        sessionID: SessionID.make("session_test"),
         permission: "bash",
         patterns: ["ls"],
         metadata: {},
@@ -854,6 +1092,73 @@ it.instance(
         ruleset: [],
       })
       expect(result).toBeUndefined()
+    }),
+  { git: true },
+)
+
+it.instance(
+  "reply - always stays scoped to the approving session",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* ask({
+        id: PermissionV1.ID.make("per_test3b"),
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: ["ls"],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      yield* waitForPending(1)
+      yield* reply({ requestID: PermissionV1.ID.make("per_test3b"), reply: "always" })
+      yield* Fiber.join(first)
+
+      const other = yield* ask({
+        sessionID: SessionID.make("session_test2"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: [],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      yield* rejectAll()
+      yield* Fiber.await(other)
+    }),
+  { git: true },
+)
+
+it.instance(
+  "reply - always does not override a later explicit deny",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* ask({
+        id: PermissionV1.ID.make("per_test3c"),
+        sessionID: SessionID.make("session_test"),
+        permission: "bash",
+        patterns: ["ls"],
+        metadata: {},
+        always: ["ls"],
+        ruleset: [],
+      }).pipe(Effect.forkScoped)
+
+      yield* waitForPending(1)
+      yield* reply({ requestID: PermissionV1.ID.make("per_test3c"), reply: "always" })
+      yield* Fiber.join(first)
+
+      const err = yield* fail(
+        ask({
+          sessionID: SessionID.make("session_test"),
+          permission: "bash",
+          patterns: ["ls"],
+          metadata: {},
+          always: [],
+          ruleset: [{ permission: "bash", pattern: "ls", action: "deny" }],
+        }),
+      )
+      expect(err).toBeInstanceOf(PermissionV1.DeniedError)
     }),
   { git: true },
 )

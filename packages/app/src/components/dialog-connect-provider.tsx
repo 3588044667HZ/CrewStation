@@ -37,7 +37,6 @@ import { usePlatform } from "@/context/platform"
 import { useSettings } from "@/context/settings"
 import { popularProviders, useProviders } from "@/hooks/use-providers"
 import { CustomProviderForm } from "./dialog-custom-provider"
-import { cloneProviderConfig } from "./provider-clone"
 import { decode64 } from "@/utils/base64"
 
 const CUSTOM_ID = "_custom"
@@ -716,24 +715,7 @@ function ProviderConnection(props: {
     }
   })
 
-  async function materializeProviderConfig() {
-    const current = provider()
-    if (!current) return
-    if (current.id === "opencode" || current.id === "opencode-go") return
-    const configured = Object.values(serverSync().data.config.provider?.[current.id]?.models ?? {})
-    if (
-      configured.length > 0 &&
-      configured.every((model) => model.provider?.npm !== undefined || model.provider?.api !== undefined)
-    ) {
-      return
-    }
-    await serverSync().updateConfig({
-      provider: { [current.id]: cloneProviderConfig(current, current.name) },
-    })
-  }
-
   async function complete() {
-    await materializeProviderConfig().catch(() => undefined)
     await serverSync()
       .refreshProviders()
       .catch(() => undefined)

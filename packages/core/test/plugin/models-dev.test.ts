@@ -80,6 +80,7 @@ describe("ModelsDevPlugin", () => {
             },
           } satisfies Record<string, ModelsDev.Provider>),
         refresh: () => Effect.void,
+        revision: () => Effect.succeed(0),
       })
 
       yield* ModelsDevPlugin.effect(

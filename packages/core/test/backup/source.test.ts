@@ -27,7 +27,7 @@ describe("backup source", () => {
     await write(path.join(roots.data, "log", "log.txt"), "log")
     await write(path.join(roots.data, "opencode.db"), "db")
     await write(path.join(roots.data, "opencode.db-wal"), "wal")
-    await write(path.join(roots.config, "opencode.jsonc"), "{}")
+    await write(path.join(roots.config, "crewstation.jsonc"), "{}")
     await write(path.join(roots.config, "notes.txt"), "notes")
     await write(path.join(roots.state, "backup", "auth.json"), "secret")
 
@@ -37,7 +37,7 @@ describe("backup source", () => {
       includeProjectConfig: false,
     })
     expect(files.map((file) => file.path)).toEqual([
-      "config/opencode.jsonc",
+      "config/crewstation.jsonc",
       "data/auth.json",
       "data/mcp-auth.json",
       "data/tool-output/session/out.txt",
@@ -87,8 +87,8 @@ describe("backup source", () => {
     }
     const project = path.join(tmp.path, "work", "project")
     await write(path.join(roots.data, "snapshot", "p", "HEAD"), "snapshot")
-    await write(path.join(project, "opencode.json"), "{}")
-    await write(path.join(project, ".opencode", "opencode.jsonc"), "{}")
+    await write(path.join(project, "crewstation.json"), "{}")
+    await write(path.join(project, ".crewstation", "crewstation.jsonc"), "{}")
 
     const files = await BackupSource.enumerate(roots, {
       includeToolOutput: false,
@@ -98,8 +98,8 @@ describe("backup source", () => {
     })
     const paths = files.map((file) => file.path)
     expect(paths).toContain("data/snapshot/p/HEAD")
-    expect(paths).toContain(`projects/${Hash.fast(project)}/opencode.json`)
-    expect(paths).toContain(`projects/${Hash.fast(project)}/.opencode/opencode.jsonc`)
+    expect(paths).toContain(`projects/${Hash.fast(project)}/crewstation.json`)
+    expect(paths).toContain(`projects/${Hash.fast(project)}/.crewstation/crewstation.jsonc`)
     expect(paths).toContain("projects/index.json")
 
     const index = files.find((file) => file.path === "projects/index.json")

@@ -1,4 +1,4 @@
-import { base64Encode } from "@crewstation/core/util/encode"
+import { base64Decode, base64Encode } from "@crewstation/core/util/encode"
 
 export function acceptKey(sessionID: string, directory?: string) {
   if (!directory) return sessionID
@@ -18,6 +18,56 @@ export function isGlobalAutoAccepting(autoAccept: Record<string, boolean | undef
 export function applyGlobalAutoAccept(autoAccept: Record<string, boolean>, enabled: boolean) {
   if (!enabled) return {}
   return { ...autoAccept, [GLOBAL_ACCEPT_KEY]: true }
+}
+
+export type AutoApproveConfig = {
+  global: boolean
+  directories: Record<string, boolean>
+  sessions: Record<string, boolean>
+}
+
+export function toAutoApproveConfig(autoAccept: Record<string, boolean | undefined>): AutoApproveConfig {
+  const directories: Record<string, boolean> = {}
+  const sessions: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(autoAccept)) {
+    if (value === undefined) continue
+    if (key === GLOBAL_ACCEPT_KEY) continue
+    if (key.endsWith("/*")) {
+      const directory = decode(key.slice(0, -2))
+      if (directory !== undefined) directories[directory] = value
+      continue
+    }
+    const slash = key.indexOf("/")
+    if (slash !== -1) {
+      const directory = decode(key.slice(0, slash))
+      if (directory !== undefined) sessions[key.slice(slash + 1)] = value
+      continue
+    }
+    sessions[key] = value
+  }
+  return { global: isGlobalAutoAccepting(autoAccept), directories, sessions }
+}
+
+export function fromAutoApproveConfig(value: boolean | AutoApproveConfig | undefined) {
+  if (value === true) return { [GLOBAL_ACCEPT_KEY]: true }
+  if (!value) return {}
+  const result: Record<string, boolean> = {}
+  if (value.global) result[GLOBAL_ACCEPT_KEY] = true
+  for (const [directory, enabled] of Object.entries(value.directories ?? {})) {
+    result[directoryAcceptKey(directory)] = enabled
+  }
+  for (const [sessionID, enabled] of Object.entries(value.sessions ?? {})) {
+    result[sessionID] = enabled
+  }
+  return result
+}
+
+function decode(value: string) {
+  try {
+    return base64Decode(value)
+  } catch {
+    return undefined
+  }
 }
 
 function accepted(autoAccept: Record<string, boolean>, sessionID: string, directory?: string) {

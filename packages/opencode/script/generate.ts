@@ -8,6 +8,7 @@ const dir = path.resolve(__dirname, "..")
 process.chdir(dir)
 
 const modelsUrl = process.env.MODELS_SNAPSHOT_URL ?? process.env.OPENCODE_MODELS_URL
+const modelsProxy = process.env.MODELS_SNAPSHOT_PROXY ?? process.env.OPENCODE_MODELS_PROXY
 const snapshotPath =
   process.env.MODELS_DEV_API_JSON ?? process.env.MODELS_SNAPSHOT_PATH ?? process.env.OPENCODE_MODELS_PATH
 
@@ -35,7 +36,10 @@ async function readModelsSnapshot() {
   }
 
   try {
-    const response = await fetch(`${modelsUrl}/api.json`, { signal: AbortSignal.timeout(10_000) })
+    const response = await fetch(`${modelsUrl}/api.json`, {
+      signal: AbortSignal.timeout(10_000),
+      ...(modelsProxy ? { proxy: modelsProxy } : {}),
+    })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     return await response.text()
   } catch (error) {

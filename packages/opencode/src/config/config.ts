@@ -139,36 +139,18 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Co
 export const use = serviceUse(Service)
 
 function globalConfigFile() {
-  const candidates = [...Identity.configSearchFiles, "config.json"].map((file) =>
+  const candidates = [...Identity.globalConfigFiles.toReversed(), "config.json"].map((file) =>
     path.join(Global.Path.config, file),
   )
   for (const file of candidates) {
     if (existsSync(file)) return file
   }
-  return path.join(Global.Path.config, "opencode.jsonc")
+  return path.join(Global.Path.config, "crewstation.jsonc")
 }
 
-// Directories are discovered new-first so `.crewstation` is visible first, but
-// config merging is last-wins. Keep legacy `.opencode` before `.crewstation` at
-// the same level so the new directory always takes precedence.
+// Directories are discovered nearest-first, but config merging is last-wins.
 function configDirectoryMergeOrder(directories: string[]) {
-  const result: string[] = []
-  for (let i = 0; i < directories.length; i++) {
-    const dir = directories[i]
-    const next = directories[i + 1]
-    if (
-      path.basename(dir) === ".crewstation" &&
-      next !== undefined &&
-      path.basename(next) === ".opencode" &&
-      path.dirname(dir) === path.dirname(next)
-    ) {
-      result.push(next, dir)
-      i += 1
-      continue
-    }
-    result.push(dir)
-  }
-  return result
+  return directories
 }
 
 function patchJsonc(input: string, patch: unknown, path: string[] = []): string {
@@ -294,7 +276,7 @@ const layer = Layer.effect(
         }
       }
       result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, "config.json"), env))
-      for (const file of Identity.configFiles) {
+      for (const file of Identity.globalConfigFiles) {
         result = mergeConfig(result, yield* loadFile(path.join(Global.Path.config, file), env))
       }
 
@@ -443,7 +425,7 @@ const layer = Layer.effect(
         }
 
         if (!Flag.OPENCODE_DISABLE_PROJECT_CONFIG) {
-          for (const file of yield* ConfigPaths.files("opencode", ctx.directory, ctx.worktree).pipe(Effect.orDie)) {
+          for (const file of yield* ConfigPaths.files("crewstation", ctx.directory, ctx.worktree).pipe(Effect.orDie)) {
             yield* merge(file, yield* loadFile(file, authEnv), "local")
           }
         }
@@ -559,7 +541,7 @@ const layer = Layer.effect(
 
         const managedDir = ConfigManaged.managedConfigDir()
         if (existsSync(managedDir)) {
-          for (const file of Identity.configFiles) {
+          for (const file of Identity.globalConfigFiles) {
             const source = path.join(managedDir, file)
             yield* merge(source, yield* loadFile(source), "global")
           }

@@ -55,7 +55,7 @@ export const WriteTool = Tool.define(
           yield* ctx.ask({
             permission: "edit",
             patterns: [path.relative(instance.worktree, filepath)],
-            always: ["*"],
+            always: [path.relative(instance.worktree, filepath)],
             metadata: {
               filepath,
               diff,

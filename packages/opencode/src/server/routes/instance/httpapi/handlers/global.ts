@@ -1,6 +1,8 @@
 import { Config } from "@/config/config"
 import { GlobalBus, type GlobalEvent as GlobalBusEvent } from "@/bus/global"
 import { EffectBridge } from "@/effect/bridge"
+import { EventV2Bridge } from "@/event-v2-bridge"
+import { PermissionV1 } from "@crewstation/core/v1/permission"
 import { EventV2 } from "@crewstation/core/event"
 import { Installation } from "@/installation"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
@@ -106,6 +108,7 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
   Effect.gen(function* () {
     const config = yield* Config.Service
     const installation = yield* Installation.Service
+    const events = yield* EventV2Bridge.Service
     const bridge = yield* EffectBridge.make()
 
     const authLogin = Effect.fn("GlobalHttpApi.authLogin")(function* (ctx: { payload: typeof AuthLoginInput.Type }) {
@@ -168,6 +171,7 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     const configUpdate = Effect.fn("GlobalHttpApi.configUpdate")(function* (ctx) {
       const result = yield* config.updateGlobal(ctx.payload)
       const autoApproveOnly = Object.keys(ctx.payload).length === 1 && Object.hasOwn(ctx.payload, "auto_approve")
+      if (result.changed && autoApproveOnly) yield* events.publish(PermissionV1.Event.PolicyUpdated, {})
       if (result.changed && !autoApproveOnly)
         bridge.fork(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true }))
       return result.info

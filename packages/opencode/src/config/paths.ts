@@ -14,7 +14,7 @@ export const files = Effect.fn("ConfigPaths.projectFiles")(function* (
   worktree?: string,
 ) {
   const afs = yield* FSUtil.Service
-  const targets = name === "opencode" ? Identity.configSearchFiles : [`${name}.jsonc`, `${name}.json`]
+  const targets = name === "crewstation" ? Identity.configSearchFiles : [`${name}.jsonc`, `${name}.json`]
   return (yield* afs.up({
     targets,
     start: directory,

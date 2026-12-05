@@ -170,3 +170,9 @@
 | 2026-12-03 08:45 | 261203-0845-1cfe746 | 1cfe746 | feat(db): separate CrewStation and legacy databases | 261203-0845-1cfe746 | 261203-0845-1cfe746 |
 | 2026-12-03 09:13 | 261203-0912-1cfe746-dirty | 1cfe746 | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261203-0912-1cfe746-dirty | - |
 | 2026-12-03 09:17 | 261203-0917-d28f7cd | d28f7cd | feat(script): build:server 构建 standalone server（无 Web UI）+ Windows 启动器；输出 dist-server | 261203-0917-d28f7cd | - |
+| 2026-12-03 09:24 | 261203-0924-ef9d9e6 | ef9d9e6 | chore(build): record CrewStation presentation build | 261203-0924-ef9d9e6 | 261203-0924-ef9d9e6 |
+| 2026-12-04 18:11 | 261204-1811-ef9d9e6-dirty | ef9d9e6 | fix(models): refresh bundled DeepSeek catalog with image-capable V4.1 Flash 1017 | 261204-1811-ef9d9e6-dirty | 261204-1811-ef9d9e6-dirty |
+| 2026-12-04 20:37 | models-snapshot-proxy-manual | - | feat(build): add MODELS_SNAPSHOT_PROXY/OPENCODE_MODELS_PROXY for model snapshot fetch | not built | not built |
+| 2026-12-04 21:11 | provider-catalog-refresh-manual | - | fix(provider): stop materializing catalog models on connect; refresh provider state on catalog revision change | not built | not built |
+| 2026-12-04 22:58 | permission-timeout-manual | - | fix(permission): timeout unanswered requests; auto-respond restored pending requests after reconnect | not built | not built |
+| 2026-12-05 10:50 | 261205-1050-ef9d9e6-dirty | ef9d9e6 | 未提交改动 | 261205-1050-ef9d9e6-dirty | 261205-1050-ef9d9e6-dirty |

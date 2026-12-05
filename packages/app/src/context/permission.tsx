@@ -20,7 +20,9 @@ import {
   isDirectoryAutoAccepting,
   isGlobalAutoAccepting,
   autoRespondsPermission,
-  sessionAutoAccept,
+  fromAutoApproveConfig,
+  toAutoApproveConfig,
+  type AutoApproveConfig,
 } from "./permission-auto-respond"
 
 type PermissionRespondFn = (input: {
@@ -198,9 +200,7 @@ export const { use: usePermission, provider: PermissionProvider } = createSimple
 })
 
 type PermissionState = ReturnType<typeof createServerPermissionState>
-type ConfigPatch = Parameters<ServerSync["updateConfig"]>[0] & { auto_approve?: boolean }
-type PermissionEvent = Parameters<Parameters<ServerSDK["event"]["listen"]>[0]>[0]
-
+type ConfigPatch = Parameters<ServerSync["updateConfig"]>[0] & { auto_approve?: boolean | AutoApproveConfig }
 function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }) {
   const [store, setStore, _, ready] = persisted(
     {
@@ -236,41 +236,44 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept[key] = true
       }),
     )
+    syncAutoApproveConfig()
   }
 
-  let globalAutoApproveSynced: boolean | undefined
+  let autoApproveSynced: string | undefined
 
-  function syncGlobalAutoApprove(enabled: boolean) {
-    if (globalAutoApproveSynced === enabled) return
-    globalAutoApproveSynced = enabled
-    const patch: ConfigPatch = { auto_approve: enabled }
+  function syncAutoApproveConfig() {
+    const value = toAutoApproveConfig(store.autoAccept)
+    const serialized = JSON.stringify(value)
+    if (autoApproveSynced === serialized) return
+    autoApproveSynced = serialized
+    const patch: ConfigPatch = { auto_approve: value }
     void input.sync.updateConfig(patch).catch(() => {
-      globalAutoApproveSynced = undefined
+      autoApproveSynced = undefined
     })
   }
 
   createEffect(() => {
     if (!ready()) return
-    if (isGlobalAutoAccepting(store.autoAccept)) syncGlobalAutoApprove(true)
+    if (Object.keys(store.autoAccept).length === 0) return
+    syncAutoApproveConfig()
   })
 
-  const MAX_RESPONDED = 1000
-  const RESPONDED_TTL_MS = 60 * 60 * 1000
-  const responded = new Map<string, number>()
-  const enableVersion = new Map<string, number>()
+  let autoApproveHydrated = false
+  createEffect(() => {
+    if (autoApproveHydrated || !ready()) return
+    if (Object.keys(store.autoAccept).length > 0) {
+      autoApproveHydrated = true
+      return
+    }
+    const config = input.sync.data.config as { auto_approve?: boolean | AutoApproveConfig }
+    if (config.auto_approve === undefined) return
+    autoApproveHydrated = true
+    const next = fromAutoApproveConfig(config.auto_approve)
+    if (Object.keys(next).length === 0) return
+    setStore("autoAccept", next)
+  })
+
   const meta = { disposed: false }
-
-  function pruneResponded(now: number) {
-    for (const [id, ts] of responded) {
-      if (now - ts < RESPONDED_TTL_MS) break
-      responded.delete(id)
-    }
-
-    for (const id of responded.keys()) {
-      if (responded.size <= MAX_RESPONDED) break
-      responded.delete(id)
-    }
-  }
 
   const respond: PermissionRespondFn = (request) => {
     if (meta.disposed) return
@@ -281,28 +284,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         reply: request.response,
         location: request.directory ? { directory: request.directory } : undefined,
       })
-      .catch(() => {
-        responded.delete(request.permissionID)
-      })
-  }
-
-  const list = async (directory: string) => {
-    return (await input.sdk.client.permission.list({ directory })).data ?? []
-  }
-
-  function respondOnce(permission: PermissionRequest, directory?: string) {
-    const now = Date.now()
-    const hit = responded.has(permission.id)
-    responded.delete(permission.id)
-    responded.set(permission.id, now)
-    pruneResponded(now)
-    if (hit) return
-    respond({
-      sessionID: permission.sessionID,
-      permissionID: permission.id,
-      response: "once",
-      directory,
-    })
+      .catch(() => undefined)
   }
 
   function sessions(directory?: string) {
@@ -327,60 +309,6 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
     return autoRespondsPermission(store.autoAccept, sessions(directory), permission, directory)
   }
 
-  function isPending(permission: PermissionRequest) {
-    const pending = input.sync.session.data.permission[permission.sessionID]
-    return pending === undefined || pending.some((item) => item.id === permission.id)
-  }
-
-  async function shouldAutoRespondResolved(permission: PermissionRequest, directory?: string) {
-    if (isGlobalAutoAccepting(store.autoAccept)) return true
-    const override = sessionAutoAccept(store.autoAccept, sessions(directory), permission, directory)
-    if (override !== undefined) return override
-    if (input.sync.session.lineage.peek(permission.sessionID)) return shouldAutoRespond(permission, directory)
-    const lineage = await input.sync.session.lineage.resolve(permission.sessionID).catch(() => undefined)
-    if (meta.disposed || !lineage) return false
-    return shouldAutoRespond(permission, directory)
-  }
-
-  async function respondPending(
-    permission: PermissionRequest,
-    directory?: string,
-    current: () => boolean = () => true,
-  ) {
-    if (!current() || !isPending(permission)) return
-    if (!(await shouldAutoRespondResolved(permission, directory))) return
-    if (meta.disposed || !current() || !isPending(permission)) return
-    respondOnce(permission, directory)
-  }
-
-  function bumpEnableVersion(sessionID: string, directory?: string) {
-    const key = acceptKey(sessionID, directory)
-    const next = (enableVersion.get(key) ?? 0) + 1
-    enableVersion.set(key, next)
-    return next
-  }
-
-  const handlePermission = (e: PermissionEvent) => {
-    const event = e.details
-    if (event?.type !== "permission.asked") return
-    void respondPending(event.properties, e.name)
-  }
-
-  const unsubscribe = input.sdk.event.listen((event) => {
-    if (ready()) {
-      handlePermission(event)
-      return
-    }
-    void ready.promise?.then(() => {
-      if (meta.disposed) return
-      handlePermission(event)
-    })
-  })
-  onCleanup(() => {
-    meta.disposed = true
-    unsubscribe()
-  })
-
   function enableDirectory(directory: string) {
     if (meta.disposed) return
     const key = directoryAcceptKey(directory)
@@ -389,16 +317,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept[key] = true
       }),
     )
-
-    list(directory)
-      .then((permissions) => {
-        if (meta.disposed) return
-        if (!isAutoAcceptingDirectory(directory)) return
-        for (const permission of permissions) {
-          void respondPending(permission, directory, () => isAutoAcceptingDirectory(directory))
-        }
-      })
-      .catch(() => undefined)
+    syncAutoApproveConfig()
   }
 
   function enableGlobal() {
@@ -408,14 +327,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept = applyGlobalAutoAccept(draft.autoAccept, true)
       }),
     )
-    syncGlobalAutoApprove(true)
-
-    for (const [sessionID, permissions] of Object.entries(input.sync.session.data.permission)) {
-      const directory = input.sync.session.lineage.peek(sessionID)?.session.directory
-      for (const permission of permissions ?? []) {
-        void respondPending(permission, directory, () => isGlobalAutoAccepting(store.autoAccept))
-      }
-    }
+    syncAutoApproveConfig()
   }
 
   function disableGlobal() {
@@ -425,7 +337,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept = applyGlobalAutoAccept(draft.autoAccept, false)
       }),
     )
-    syncGlobalAutoApprove(false)
+    syncAutoApproveConfig()
   }
 
   function disableDirectory(directory: string) {
@@ -436,38 +348,23 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         draft.autoAccept[key] = false
       }),
     )
+    syncAutoApproveConfig()
   }
 
   function enable(sessionID: string, directory: string) {
     if (meta.disposed) return
     const key = acceptKey(sessionID, directory)
-    const version = bumpEnableVersion(sessionID, directory)
     setStore(
       produce((draft) => {
         draft.autoAccept[key] = true
         delete draft.autoAccept[sessionID]
       }),
     )
-
-    list(directory)
-      .then((permissions) => {
-        if (meta.disposed) return
-        if (enableVersion.get(key) !== version) return
-        if (!isAutoAccepting(sessionID, directory)) return
-        for (const permission of permissions) {
-          void respondPending(
-            permission,
-            directory,
-            () => enableVersion.get(key) === version && isAutoAccepting(sessionID, directory),
-          )
-        }
-      })
-      .catch(() => undefined)
+    syncAutoApproveConfig()
   }
 
   function disable(sessionID: string, directory?: string) {
     if (meta.disposed) return
-    bumpEnableVersion(sessionID, directory)
     const key = directory ? acceptKey(sessionID, directory) : sessionID
     setStore(
       produce((draft) => {
@@ -476,6 +373,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
         delete draft.autoAccept[sessionID]
       }),
     )
+    syncAutoApproveConfig()
   }
 
   const api = {

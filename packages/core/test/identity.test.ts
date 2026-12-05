@@ -89,14 +89,9 @@ describe("Identity config", () => {
     expect(await readBoolean({ CREWSTATION_FLAG: "false", OPENCODE_FLAG: "true" })).toBe(false)
   })
 
-  test("config discovery lists new names before legacy names", () => {
-    expect(Identity.configFiles).toEqual(["opencode.json", "opencode.jsonc", "crewstation.json", "crewstation.jsonc"])
-    expect(Identity.configSearchFiles).toEqual([
-      "crewstation.jsonc",
-      "crewstation.json",
-      "opencode.jsonc",
-      "opencode.json",
-    ])
-    expect(Identity.configDirectories).toEqual([".crewstation", ".opencode"])
+  test("config discovery only uses CrewStation names", () => {
+    expect(Identity.configFiles).toEqual(["crewstation.json", "crewstation.jsonc"])
+    expect(Identity.configSearchFiles).toEqual(["crewstation.jsonc", "crewstation.json"])
+    expect(Identity.configDirectories).toEqual([".crewstation"])
   })
 })

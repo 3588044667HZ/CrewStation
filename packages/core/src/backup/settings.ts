@@ -72,7 +72,7 @@ export interface Loaded {
 }
 
 export function globalConfigCandidates(configDirectory: string) {
-  return ["opencode.jsonc", "opencode.json", "config.json"].map((file) => path.join(configDirectory, file))
+  return ["crewstation.jsonc", "crewstation.json", "config.json"].map((file) => path.join(configDirectory, file))
 }
 
 export function configFiles(configDirectory: string, extra: readonly string[] = []) {

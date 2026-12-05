@@ -66,7 +66,16 @@ export const Info = Schema.Struct({
     description:
       "Automatically update to the latest version. Set to true to auto-update, false to disable, or 'notify' to show update notifications",
   }),
-  auto_approve: Schema.optional(Schema.Boolean).annotate({
+  auto_approve: Schema.optional(
+    Schema.Union([
+      Schema.Boolean,
+      Schema.Struct({
+        global: Schema.optional(Schema.Boolean),
+        directories: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
+        sessions: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
+      }),
+    ]),
+  ).annotate({
     description: "Automatically approve permission requests that would otherwise ask. Explicit deny rules still apply.",
   }),
   disabled_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))).annotate({

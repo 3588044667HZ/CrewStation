@@ -6,7 +6,7 @@
 // 它会联网下载固定版本的官方 CLI 覆盖 resources/opencode-cli.exe，与本地源码无关。
 // 之前的坑：只跑 electron-builder 会复用陈旧的 dist/node 与 out/，导致新代码打不进去。
 import { $ } from "bun"
-import { cp, readdir, stat } from "node:fs/promises"
+import { cp, mkdir, readdir, stat } from "node:fs/promises"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dir, "..")
@@ -146,6 +146,10 @@ console.log(`  已记录 ${buildId}`)
 const packageRequested = has("--package")
 
 if (packageRequested) {
+  step("build standalone CLI for packaged resources")
+  await buildPackagedCli()
+  step("write build state")
+  await writeBuildState()
   step(`package win-unpacked only (electron-builder --win --dir, channel=${channel})`)
   await $`bun ./scripts/copy-icons.ts ${channel}`.cwd(desktopDir)
   await $`bun ./scripts/copy-metainfo.ts ${channel}`.cwd(desktopDir)
@@ -166,6 +170,62 @@ if (deployDir) {
 
 console.log(`\n完成，用时 ${((Date.now() - startedAt) / 1000).toFixed(0)}s`)
 
+async function buildPackagedCli() {
+  const platform = process.platform === "win32" ? "windows" : process.platform
+  const binDir = path.join(opencodeDir, "dist-server", `opencode-${platform}-${process.arch}`, "bin")
+  const names =
+    process.platform === "win32"
+      ? {
+          built: "opencode.exe",
+          aliasBuilt: "crewstation.exe",
+          resource: "opencode-cli.exe",
+          aliasResource: "crewstation-cli.exe",
+        }
+      : {
+          built: "opencode",
+          aliasBuilt: "crewstation",
+          resource: "opencode-cli",
+          aliasResource: "crewstation-cli",
+        }
+  const built = path.join(binDir, names.built)
+  const aliasBuilt = path.join(binDir, names.aliasBuilt)
+  const destination = path.join(desktopDir, "resources", names.resource)
+  const aliasDestination = path.join(desktopDir, "resources", names.aliasResource)
+  const version = (await Bun.file(path.join(opencodeDir, "package.json")).json()).version
+  const previousVersion = process.env.OPENCODE_VERSION
+  const previousSkipLog = process.env.OPENCODE_SKIP_BUILD_LOG
+
+  process.env.OPENCODE_VERSION = version
+  process.env.OPENCODE_SKIP_BUILD_LOG = "1"
+  try {
+    await $`bun run build:server --skip-install --no-web`.cwd(root)
+  } finally {
+    if (previousVersion === undefined) delete process.env.OPENCODE_VERSION
+    else process.env.OPENCODE_VERSION = previousVersion
+    if (previousSkipLog === undefined) delete process.env.OPENCODE_SKIP_BUILD_LOG
+    else process.env.OPENCODE_SKIP_BUILD_LOG = previousSkipLog
+  }
+
+  const info = await stat(built).catch(() => undefined)
+  if (!info?.isFile()) throw new Error(`standalone CLI missing: ${built}`)
+  const aliasInfo = await stat(aliasBuilt).catch(() => undefined)
+  await cp(built, destination, { force: true })
+  await cp(aliasInfo?.isFile() ? aliasBuilt : built, aliasDestination, { force: true })
+  console.log(`  cli: ${destination} (${(info.size / 1e6).toFixed(1)} MB)`)
+}
+
+async function writeBuildState() {
+  const state = { id: buildId, sha, dirty, time, builtAt: Date.now() }
+  for (const file of [
+    path.join(opencodeDir, "dist/node/.build.json"),
+    path.join(desktopDir, "out/.build.json"),
+  ]) {
+    await mkdir(path.dirname(file), { recursive: true })
+    await Bun.write(file, JSON.stringify(state, null, 2) + "\n")
+  }
+  console.log(`  state: ${buildId}`)
+}
+
 // 同一「提交 + dirty 状态」只保留一行：重复构建仅刷新时间戳，避免刷屏。
 async function updateBuildLog(input: { buildId: string; sha: string; dirty: boolean; time: string }) {
   const content = (await Bun.file(BUILD_FILE).text().catch(() => "")).replace(/\r\n/g, "\n")
@@ -173,21 +233,22 @@ async function updateBuildLog(input: { buildId: string; sha: string; dirty: bool
   const isDataRow = (line: string) => /^\|\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*\|/.test(line)
   const cells = (line: string) => line.split("|").slice(1, -1).map((cell) => cell.trim())
   const lastIndex = lines.findLastIndex(isDataRow)
+  const lastLine = lastIndex === -1 ? undefined : lines[lastIndex]
 
-  if (lastIndex !== -1) {
-    const lastId = cells(lines[lastIndex])[1] ?? ""
+  if (lastLine !== undefined) {
+    const lastId = cells(lastLine)[1] ?? ""
     const lastSha = lastId.replace(/^\d{6}-\d{4}-/, "").replace(/-dirty$/, "")
     if (lastSha === input.sha && lastId.endsWith("-dirty") === input.dirty) {
       // 同一代码状态重复构建：刷新时间与 Build ID（保留提交与本次更改列），
       // 否则表格里的标记会与最新产物不一致。
-      const previous = cells(lines[lastIndex])
+      const previous = cells(lastLine)
       lines[lastIndex] = `| ${input.time} | ${input.buildId} | ${previous[2]} | ${previous[3]} | ${input.buildId} | ${input.buildId} |`
       await Bun.write(BUILD_FILE, lines.join("\n"))
       return
     }
   }
 
-  const lastCommit = lastIndex === -1 ? undefined : cells(lines[lastIndex])[2]
+  const lastCommit = lastLine === undefined ? undefined : cells(lastLine)[2]
   const changes = await describeChanges(lastCommit)
   const row = `| ${input.time} | ${input.buildId} | ${input.sha} | ${changes} | ${input.buildId} | ${input.buildId} |`
   const trimmed = content.replace(/\s+$/, "")

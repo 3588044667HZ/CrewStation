@@ -58,9 +58,26 @@ export const ReplyInput = Schema.Struct({ requestID: ID, ...ReplyBody.fields }).
 })
 export type ReplyInput = typeof ReplyInput.Type
 
+export const AutoApproveScope = Schema.Literals(["global", "directory", "session"])
+export type AutoApproveScope = typeof AutoApproveScope.Type
+
 const Asked = define({ type: "permission.asked", schema: Request.fields })
 const Replied = define({
   type: "permission.replied",
   schema: { sessionID: SessionID, requestID: ID, reply: Reply },
 })
-export const Event = { Asked, Replied, Definitions: inventory(Asked, Replied) }
+const AutoApproved = define({
+  type: "permission.auto_approved",
+  schema: { ...Request.fields, scope: AutoApproveScope },
+})
+const PolicyUpdated = define({
+  type: "permission.policy_updated",
+  schema: {},
+})
+export const Event = {
+  Asked,
+  Replied,
+  AutoApproved,
+  PolicyUpdated,
+  Definitions: inventory(Asked, Replied, AutoApproved, PolicyUpdated),
+}

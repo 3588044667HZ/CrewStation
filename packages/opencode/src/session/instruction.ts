@@ -150,7 +150,7 @@ const layer: Layer.Layer<
         }
       }
 
-      const memory = path.join(ctx.directory, ".opencode", "memory.md")
+      const memory = path.join(ctx.directory, ".crewstation", "memory.md")
       if (yield* fs.existsSafe(memory)) paths.add(path.resolve(memory))
 
       return paths

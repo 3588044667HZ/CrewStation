@@ -13,7 +13,7 @@ describe("backup settings", () => {
     await using tmp = await tmpdir()
     const loaded = await BackupSettings.load({
       configDirectory: tmp.path,
-      files: [path.join(tmp.path, "opencode.jsonc")],
+      files: [path.join(tmp.path, "crewstation.jsonc")],
     })
     expect(loaded.settings).toEqual(BackupSettings.defaults)
     expect(loaded.configPath).toBeUndefined()
@@ -26,7 +26,7 @@ describe("backup settings", () => {
     await writeConfig(tmp.path, "config.json", {
       backup: { server: "http://old.example.com/", username: "alice", include_snapshots: true },
     })
-    await writeConfig(tmp.path, "opencode.jsonc", {
+    await writeConfig(tmp.path, "crewstation.jsonc", {
       backup: {
         enabled: true,
         server: "https://backup.example.com/",
@@ -35,11 +35,11 @@ describe("backup settings", () => {
         include_tool_output: false,
       },
     })
-    await writeConfig(project, "opencode.json", { backup: { enabled: false, server: "http://project.example" } })
+    await writeConfig(project, "crewstation.json", { backup: { enabled: false, server: "http://project.example" } })
 
     const files = BackupSettings.configFiles(tmp.path)
     expect(files.indexOf(path.join(tmp.path, "config.json"))).toBeLessThan(
-      files.indexOf(path.join(tmp.path, "opencode.jsonc")),
+      files.indexOf(path.join(tmp.path, "crewstation.jsonc")),
     )
     const loaded = await BackupSettings.load({ configDirectory: tmp.path, files })
 
@@ -53,14 +53,14 @@ describe("backup settings", () => {
       includeSnapshots: true,
       includeProjectConfig: false,
     })
-    expect(loaded.configPath).toBe(path.join(tmp.path, "opencode.jsonc"))
+    expect(loaded.configPath).toBe(path.join(tmp.path, "crewstation.jsonc"))
   })
 
   test("rejects invalid values", async () => {
     await using tmp = await tmpdir()
-    await writeConfig(tmp.path, "opencode.json", { backup: { server: "ftp://example.com" } })
+    await writeConfig(tmp.path, "crewstation.json", { backup: { server: "ftp://example.com" } })
     await expect(
-      BackupSettings.load({ configDirectory: tmp.path, files: [path.join(tmp.path, "opencode.json")] }),
+      BackupSettings.load({ configDirectory: tmp.path, files: [path.join(tmp.path, "crewstation.json")] }),
     ).rejects.toThrow(/http/)
 
     expect(() => BackupSettings.validateUsername("../alice")).toThrow()

@@ -239,7 +239,7 @@ describe("Instruction.system", () => {
         Effect.gen(function* () {
           const svc = yield* Instruction.Service
           const rules = yield* svc.system()
-          const memory = path.join(dir, ".opencode", "memory.md")
+          const memory = path.join(dir, ".crewstation", "memory.md")
           expect(rules.some((rule) => rule.startsWith(`Instructions from: ${memory}`))).toBe(true)
 
           const fs = yield* FileSystem.FileSystem
@@ -255,14 +255,14 @@ describe("Instruction.system", () => {
     withFiles(
       {
         "package.json": JSON.stringify({ name: "memory-fixture", scripts: { build: "echo build" } }),
-        ".opencode/memory.md": "# My Project Memory\n\nKeep this text.\n",
+        ".crewstation/memory.md": "# My Project Memory\n\nKeep this text.\n",
       },
       (dir) =>
         Effect.gen(function* () {
           const svc = yield* Instruction.Service
           yield* svc.system()
           const fs = yield* FileSystem.FileSystem
-          const content = yield* fs.readFileString(path.join(dir, ".opencode", "memory.md"))
+          const content = yield* fs.readFileString(path.join(dir, ".crewstation", "memory.md"))
           expect(content).toBe("# My Project Memory\n\nKeep this text.\n")
         }),
     ),

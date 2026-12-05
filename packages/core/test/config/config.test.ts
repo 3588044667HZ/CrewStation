@@ -171,11 +171,11 @@ describe("Config", () => {
           yield* Effect.promise(() =>
             Promise.all([
               fs.writeFile(
-                path.join(tmp.path, "opencode.json"),
+                path.join(tmp.path, "crewstation.json"),
                 JSON.stringify({ $schema: "base", providers: { base: provider } }),
               ),
               fs.writeFile(
-                path.join(tmp.path, "opencode.jsonc"),
+                path.join(tmp.path, "crewstation.jsonc"),
                 `{
                   // Later global files override scalar fields while retaining providers.
                   "$schema": "last",
@@ -192,11 +192,11 @@ describe("Config", () => {
             expect(documents.map((document) => document.type)).toEqual(["document", "document"])
             expect(documents.map((document) => document.info.$schema)).toEqual(["base", "last"])
             expect(documents[0]).toBeInstanceOf(Config.Document)
-            expect(documents[0]?.path).toBe(path.join(tmp.path, "opencode.json"))
+            expect(documents[0]?.path).toBe(path.join(tmp.path, "crewstation.json"))
             expect(documents[1]?.info.providers?.last).toBeInstanceOf(ConfigProvider.Info)
 
             yield* Effect.promise(() =>
-              fs.writeFile(path.join(tmp.path, "opencode.jsonc"), JSON.stringify({ $schema: "changed" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.jsonc"), JSON.stringify({ $schema: "changed" })),
             )
             expect(
               (yield* config.entries())
@@ -238,7 +238,7 @@ describe("Config", () => {
     ).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
-          const file = path.join(tmp.path, "opencode.json")
+          const file = path.join(tmp.path, "crewstation.json")
           const contents = JSON.stringify({
             shell: "/bin/zsh",
             experimental: { policies: [{ effect: "deny", action: "provider.use", resource: "openai" }] },
@@ -273,7 +273,7 @@ describe("Config", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() =>
             fs.writeFile(
-              path.join(tmp.path, "opencode.json"),
+              path.join(tmp.path, "crewstation.json"),
               JSON.stringify({
                 shell: "/bin/bash",
                 model: "anthropic/claude",
@@ -461,7 +461,7 @@ describe("Config", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() =>
             fs.writeFile(
-              path.join(tmp.path, "opencode.json"),
+              path.join(tmp.path, "crewstation.json"),
               JSON.stringify({
                 reference: {
                   local: { path: "../library" },
@@ -497,7 +497,7 @@ describe("Config", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() =>
             fs.writeFile(
-              path.join(tmp.path, "opencode.json"),
+              path.join(tmp.path, "crewstation.json"),
               JSON.stringify({
                 shell: "/bin/zsh",
                 default_agent: "reviewer",
@@ -675,8 +675,8 @@ describe("Config", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() =>
             Promise.all([
-              fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ $schema: "base" })),
-              fs.writeFile(path.join(tmp.path, "opencode.jsonc"), "{ invalid"),
+              fs.writeFile(path.join(tmp.path, "crewstation.json"), JSON.stringify({ $schema: "base" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.jsonc"), "{ invalid"),
             ]),
           )
           return yield* Effect.gen(function* () {
@@ -701,13 +701,13 @@ describe("Config", () => {
           yield* Effect.promise(async () => {
             await fs.mkdir(global, { recursive: true })
             await fs.writeFile(
-              path.join(global, "opencode.json"),
+              path.join(global, "crewstation.json"),
               JSON.stringify({
                 experimental: { policies: [{ effect: "deny", action: "provider.use", resource: "openai" }] },
               }),
             )
             await fs.writeFile(
-              path.join(tmp.path, "opencode.json"),
+              path.join(tmp.path, "crewstation.json"),
               JSON.stringify({
                 experimental: { policies: [{ effect: "allow", action: "provider.use", resource: "openai" }] },
               }),
@@ -738,17 +738,17 @@ describe("Config", () => {
           yield* Effect.promise(async () => {
             await fs.mkdir(global, { recursive: true })
             await fs.mkdir(directory, { recursive: true })
-            await fs.mkdir(path.join(root, ".opencode"), { recursive: true })
-            await fs.mkdir(path.join(directory, ".opencode"), { recursive: true })
+            await fs.mkdir(path.join(root, ".crewstation"), { recursive: true })
+            await fs.mkdir(path.join(directory, ".crewstation"), { recursive: true })
             await Promise.all([
-              fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ $schema: "outside" })),
-              fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ $schema: "global" })),
-              fs.writeFile(path.join(root, "opencode.json"), JSON.stringify({ $schema: "root" })),
-              fs.writeFile(path.join(parent, "opencode.jsonc"), JSON.stringify({ $schema: "parent" })),
-              fs.writeFile(path.join(directory, "opencode.json"), JSON.stringify({ $schema: "directory" })),
-              fs.writeFile(path.join(root, ".opencode", "opencode.json"), JSON.stringify({ $schema: "root-dot" })),
+              fs.writeFile(path.join(tmp.path, "crewstation.json"), JSON.stringify({ $schema: "outside" })),
+              fs.writeFile(path.join(global, "crewstation.json"), JSON.stringify({ $schema: "global" })),
+              fs.writeFile(path.join(root, "crewstation.json"), JSON.stringify({ $schema: "root" })),
+              fs.writeFile(path.join(parent, "crewstation.jsonc"), JSON.stringify({ $schema: "parent" })),
+              fs.writeFile(path.join(directory, "crewstation.json"), JSON.stringify({ $schema: "directory" })),
+              fs.writeFile(path.join(root, ".crewstation", "crewstation.json"), JSON.stringify({ $schema: "root-dot" })),
               fs.writeFile(
-                path.join(directory, ".opencode", "opencode.jsonc"),
+                path.join(directory, ".crewstation", "crewstation.jsonc"),
                 JSON.stringify({ $schema: "directory-dot" }),
               ),
             ])
@@ -761,8 +761,8 @@ describe("Config", () => {
 
             expect(entries.filter((entry) => entry.type === "directory").map((entry) => entry.path)).toEqual([
               AbsolutePath.make(global),
-              AbsolutePath.make(path.join(root, ".opencode")),
-              AbsolutePath.make(path.join(directory, ".opencode")),
+              AbsolutePath.make(path.join(root, ".crewstation")),
+              AbsolutePath.make(path.join(directory, ".crewstation")),
             ])
             expect(documents.map((document) => document.info.$schema)).toEqual([
               "global",
@@ -779,9 +779,9 @@ describe("Config", () => {
               "parent",
               "directory",
               "root-dot",
-              AbsolutePath.make(path.join(root, ".opencode")),
+              AbsolutePath.make(path.join(root, ".crewstation")),
               "directory-dot",
-              AbsolutePath.make(path.join(directory, ".opencode")),
+              AbsolutePath.make(path.join(directory, ".crewstation")),
             ])
           }).pipe(
             Effect.provide(
@@ -823,73 +823,28 @@ describe("Config", () => {
     ),
   )
 
-  it.live("prefers crewstation JSON and JSONC files over legacy opencode files", () =>
+  it.live("loads .crewstation directories", () =>
     Effect.acquireRelease(
       Effect.promise(() => tmpdir()),
       (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
     ).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
+          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, ".crewstation"), { recursive: true }))
           yield* Effect.promise(() =>
-            Promise.all([
-              fs.writeFile(path.join(tmp.path, "opencode.json"), JSON.stringify({ $schema: "opencode-json" })),
-              fs.writeFile(path.join(tmp.path, "opencode.jsonc"), JSON.stringify({ $schema: "opencode-jsonc" })),
-              fs.writeFile(path.join(tmp.path, "crewstation.json"), JSON.stringify({ $schema: "crewstation-json" })),
-              fs.writeFile(path.join(tmp.path, "crewstation.jsonc"), JSON.stringify({ $schema: "crewstation-jsonc" })),
-            ]),
+            fs.writeFile(
+              path.join(tmp.path, ".crewstation", "crewstation.json"),
+              JSON.stringify({ $schema: "crewstation-dot" }),
+            ),
           )
           return yield* Effect.gen(function* () {
             const config = yield* Config.Service
             const entries = yield* config.entries()
             const documents = entries.filter((entry) => entry.type === "document")
 
-            expect(documents.map((document) => document.info.$schema)).toEqual([
-              "opencode-json",
-              "opencode-jsonc",
-              "crewstation-json",
-              "crewstation-jsonc",
-            ])
-            expect(Config.latest(entries, "$schema")).toBe("crewstation-jsonc")
-          }).pipe(Effect.provide(testLayer(tmp.path)))
-        }),
-      ),
-    ),
-  )
-
-  it.live("loads .crewstation directories and prefers them over .opencode", () =>
-    Effect.acquireRelease(
-      Effect.promise(() => tmpdir()),
-      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
-    ).pipe(
-      Effect.flatMap((tmp) =>
-        Effect.gen(function* () {
-          yield* Effect.promise(() =>
-            Promise.all([
-              fs.mkdir(path.join(tmp.path, ".opencode"), { recursive: true }),
-              fs.mkdir(path.join(tmp.path, ".crewstation"), { recursive: true }),
-            ]),
-          )
-          yield* Effect.promise(() =>
-            Promise.all([
-              fs.writeFile(
-                path.join(tmp.path, ".opencode", "opencode.json"),
-                JSON.stringify({ $schema: "opencode-dot" }),
-              ),
-              fs.writeFile(
-                path.join(tmp.path, ".crewstation", "crewstation.json"),
-                JSON.stringify({ $schema: "crewstation-dot" }),
-              ),
-            ]),
-          )
-          return yield* Effect.gen(function* () {
-            const config = yield* Config.Service
-            const entries = yield* config.entries()
-            const documents = entries.filter((entry) => entry.type === "document")
-
-            expect(documents.map((document) => document.info.$schema)).toEqual(["opencode-dot", "crewstation-dot"])
+            expect(documents.map((document) => document.info.$schema)).toEqual(["crewstation-dot"])
             expect(entries.filter((entry) => entry.type === "directory").map((entry) => entry.path)).toEqual([
               AbsolutePath.make(path.join(tmp.path, "global")),
-              AbsolutePath.make(path.join(tmp.path, ".opencode")),
               AbsolutePath.make(path.join(tmp.path, ".crewstation")),
             ])
           }).pipe(Effect.provide(testLayer(tmp.path)))
