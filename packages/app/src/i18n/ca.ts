@@ -1229,4 +1229,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Trieu si la credencial del servidor de còpies és un token o una contrasenya d'usuari.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Contrasenya",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

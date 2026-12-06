@@ -1279,4 +1279,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "選擇備份伺服器憑證是 Token 還是使用者密碼。",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "密碼",
+  "semantic.warmup.projectMap": "正在建立專案地圖... {{progress}}%",
 } satisfies Partial<Record<Keys, string>>

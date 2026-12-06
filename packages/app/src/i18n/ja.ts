@@ -1225,4 +1225,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "バックアップサーバーの認証情報がトークンかユーザーのパスワードかを選択します。",
   "settings.backup.form.methodToken": "トークン",
   "settings.backup.form.methodPassword": "パスワード",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

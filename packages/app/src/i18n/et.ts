@@ -1207,4 +1207,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Valige, kas varukoopiate serveri volitus on luba või kasutaja parool.",
   "settings.backup.form.methodToken": "Luba",
   "settings.backup.form.methodPassword": "Parool",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

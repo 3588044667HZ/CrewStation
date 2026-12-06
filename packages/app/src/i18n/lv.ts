@@ -1218,4 +1218,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Izvēlieties, vai dublēšanas servera akreditācijas dati ir pilnvarojums vai lietotāja parole.",
   "settings.backup.form.methodToken": "Pilnvarojums",
   "settings.backup.form.methodPassword": "Parole",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

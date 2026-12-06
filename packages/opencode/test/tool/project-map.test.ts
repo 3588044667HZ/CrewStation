@@ -124,6 +124,21 @@ describe("tool.project_map", () => {
   )
 
   it.live(
+    "waits for a building project map to finish",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tmpdirScoped({
+          config: { semantic: { enabled: true, command: command("--project-map-building") } },
+        })
+        const result = yield* run(dir, {})
+
+        expect(result.output).toBe(SAMPLE_PROJECT_MAP_STRUCTURE_RENDER)
+        expect(result.metadata).toMatchObject({ view: "structure" })
+      }),
+    20_000,
+  )
+
+  it.live(
     "reports indexing progress when the daemon is not ready",
     () =>
       Effect.gen(function* () {

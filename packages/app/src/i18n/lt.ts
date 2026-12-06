@@ -1229,4 +1229,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Pasirinkite, ar atsarginių kopijų serverio prisijungimo duomuo yra prieigos raktas, ar naudotojo slaptažodis.",
   "settings.backup.form.methodToken": "Prieigos raktas",
   "settings.backup.form.methodPassword": "Slaptažodis",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

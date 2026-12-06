@@ -1323,4 +1323,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Velg om påloggingsinformasjonen til sikkerhetskopiserveren er et token eller et brukerpassord.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Passord",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 } satisfies Partial<Record<Keys, string>>

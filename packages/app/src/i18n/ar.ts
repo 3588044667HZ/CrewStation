@@ -1227,4 +1227,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "اختر ما إذا كانت بيانات اعتماد خادم النسخ الاحتياطي رمزًا أم كلمة مرور مستخدم.",
   "settings.backup.form.methodToken": "الرمز",
   "settings.backup.form.methodPassword": "كلمة المرور",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

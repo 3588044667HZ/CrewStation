@@ -1240,4 +1240,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Wybierz, czy poświadczenie serwera kopii jest tokenem, czy hasłem użytkownika.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Hasło",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

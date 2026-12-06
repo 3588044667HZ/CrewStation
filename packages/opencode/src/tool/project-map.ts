@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Duration, Effect, Schema } from "effect"
 import * as Tool from "./tool"
 import { Semantic } from "@/semantic/manager"
 import { renderProjectMap } from "@/semantic/render"
@@ -11,7 +11,10 @@ Views:
 - dependencies: aggregated module dependencies and cycles
 - hot: the most read and edited files and modules
 
-Use this instead of recursive directory listings when you need the project's shape. The semantic engine may still be indexing, or the map may still be building; in that case the response explains the current progress and you can retry shortly.`
+Use this instead of recursive directory listings when you need the project's shape. The semantic engine may still be indexing, or the map may still be building; this call waits briefly for the first build and otherwise returns the current progress.`
+
+const PROJECT_MAP_WAIT_MS = 120_000
+const PROJECT_MAP_POLL_MS = 2_000
 
 export const Parameters = Schema.Struct({
   view: Schema.optional(Schema.Literals(Protocol.ProjectMapViews)).annotate({
@@ -49,15 +52,24 @@ export const ProjectMapTool = Tool.define(
             metadata: { view, ...(scope === undefined ? {} : { scope }) },
           })
 
-          const outcome = yield* semantic
-            .projectMap({
-              ...(args.view === undefined ? {} : { view: args.view }),
-              ...(scope === undefined ? {} : { scope }),
-            })
-            .pipe(
+          const request = {
+            ...(args.view === undefined ? {} : { view: args.view }),
+            ...(scope === undefined ? {} : { scope }),
+          }
+          const call = () =>
+            semantic.projectMap(request).pipe(
               Effect.map((result) => ({ ok: true as const, result })),
               Effect.catch((error) => Effect.succeed({ ok: false as const, message: Protocol.describeError(error) })),
             )
+          let outcome = yield* call()
+          if (outcome.ok && outcome.result.building === true) {
+            const deadline = Date.now() + PROJECT_MAP_WAIT_MS
+            while (Date.now() < deadline) {
+              yield* Effect.sleep(Duration.millis(PROJECT_MAP_POLL_MS))
+              outcome = yield* call()
+              if (!outcome.ok || outcome.result.building !== true) break
+            }
+          }
 
           if (!outcome.ok) {
             const metadata: Metadata = { view, ...(scope === undefined ? {} : { scope }), unavailable: true }

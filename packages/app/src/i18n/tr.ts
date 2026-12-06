@@ -1316,4 +1316,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Yedekleme sunucusu kimlik bilgisinin belirteç mi yoksa kullanıcı parolası mı olduğunu seçin.",
   "settings.backup.form.methodToken": "Belirteç",
   "settings.backup.form.methodPassword": "Parola",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 } satisfies Partial<Record<Keys, string>>

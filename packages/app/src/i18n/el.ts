@@ -1229,4 +1229,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Επιλέξτε αν το διαπιστευτήριο του διακομιστή αντιγράφων είναι token ή κωδικός πρόσβασης χρήστη.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Κωδικός πρόσβασης",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

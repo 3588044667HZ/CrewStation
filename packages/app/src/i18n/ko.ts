@@ -1223,4 +1223,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "백업 서버 자격 증명이 토큰인지 사용자 비밀번호인지 선택하세요.",
   "settings.backup.form.methodToken": "토큰",
   "settings.backup.form.methodPassword": "비밀번호",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

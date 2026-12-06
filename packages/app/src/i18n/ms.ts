@@ -1213,4 +1213,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Pilih sama ada kelayakan pelayan sandaran ialah token atau kata laluan pengguna.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Kata laluan",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

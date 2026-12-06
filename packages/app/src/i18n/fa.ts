@@ -1211,4 +1211,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "انتخاب کنید که اطلاعات ورود سرور پشتیبان توکن است یا گذرواژه کاربر.",
   "settings.backup.form.methodToken": "توکن",
   "settings.backup.form.methodPassword": "گذرواژه",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

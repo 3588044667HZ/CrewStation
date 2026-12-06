@@ -34,6 +34,9 @@ describe("semantic project_map render", () => {
     expect(renderProjectMap({ ...SAMPLE_PROJECT_MAP_STRUCTURE, building: true, progress: 0.995 })).toBe(
       "project_map building 100%",
     )
+    expect(renderProjectMap({ ...SAMPLE_PROJECT_MAP_BUILDING, phase: "entries" })).toBe(
+      "project_map building 42% (entries)",
+    )
     expect(renderProjectMap({ ...SAMPLE_PROJECT_MAP_HOT, building: true })).toBe("project_map building 0%")
   })
 

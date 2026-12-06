@@ -1216,4 +1216,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Välj om säkerhetskopieringsserverns inloggningsuppgift är en token eller ett användarlösenord.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Lösenord",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

@@ -1226,4 +1226,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Válassza ki, hogy a biztonsági mentési kiszolgáló hitelesítő adata token vagy felhasználói jelszó.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Jelszó",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

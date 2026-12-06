@@ -49,6 +49,7 @@ const mode = {
   editTransactionError: flags.find((flag) => flag.startsWith("--edit-transaction-error="))?.split("=")[1],
   verifyTest: flags.find((flag) => flag.startsWith("--verify-test="))?.split("=")[1],
   projectMap: flags.find((flag) => flag.startsWith("--project-map="))?.split("=")[1],
+  projectMapBuilding: flags.includes("--project-map-building"),
 }
 
 // 先于 listen 落盘：manager 观察到可连接时文件必然已就绪。
@@ -71,6 +72,7 @@ if (recordArgv) fs.writeFileSync(recordArgv, JSON.stringify(positional))
 const state = {
   indexed: !mode.indexing && !mode.forever,
   progress: mode.forever ? 0.42 : 0.25,
+  projectMapServed: false,
 }
 
 function send(socket: net.Socket, message: unknown) {
@@ -322,6 +324,11 @@ async function handle(socket: net.Socket, message: any) {
       respond(socket, message.id, SAMPLE_VERIFY_SUCCESS)
       return
     case "project_map":
+      if (mode.projectMapBuilding && !state.projectMapServed) {
+        state.projectMapServed = true
+        respond(socket, message.id, { ...SAMPLE_PROJECT_MAP_STRUCTURE, building: true, progress: 0.3, phase: "entries" })
+        return
+      }
       respond(
         socket,
         message.id,

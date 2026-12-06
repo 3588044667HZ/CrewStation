@@ -660,6 +660,7 @@ export interface ProjectMapRequest {
 const projectMapBuilding = {
   building: optional(Schema.Literal(true)),
   progress: optional(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
+  phase: optional(Schema.String),
 }
 
 const ProjectMapProject = Schema.Struct({

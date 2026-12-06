@@ -1219,4 +1219,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Izberite, ali je poverilnica strežnika varnostnih kopij žeton ali uporabniško geslo.",
   "settings.backup.form.methodToken": "Žeton",
   "settings.backup.form.methodPassword": "Geslo",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

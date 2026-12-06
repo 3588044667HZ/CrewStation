@@ -1219,4 +1219,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Zgjidhni nëse kredenciali i serverit të rezervimit është token ose fjalëkalim përdoruesi.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Fjalëkalim",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

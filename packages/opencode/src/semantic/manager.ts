@@ -5,7 +5,7 @@ import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
 import { Process } from "@/util/process"
 import { SemanticEvent } from "@crewstation/schema/semantic-event"
-import { Cause, Context, Effect, Layer, Queue, Scope, Semaphore, Stream } from "effect"
+import { Cause, Context, Duration, Effect, Layer, Queue, Scope, Semaphore, Stream } from "effect"
 import { createHash } from "crypto"
 import fs from "node:fs/promises"
 import os from "os"
@@ -66,6 +66,10 @@ export const RetryPolicy = {
   failedCooldownMs: 30_000,
 }
 
+const PROJECT_MAP_PHASE = "project_map"
+const PROJECT_MAP_POLL_MS = 1_000
+const PROJECT_MAP_MAX_WAIT_MS = 5 * 60_000
+
 interface State {
   readonly directory: string
   readonly command: readonly string[]
@@ -83,6 +87,7 @@ interface State {
   current?: string
   error?: string
   failureAt?: number
+  projectMapPolling?: boolean
   client?: Client.Client
   child?: Process.Child
   spawned: boolean
@@ -392,6 +397,47 @@ const layer = Layer.effect(
       return snapshot(s)
     })
 
+    const trackProjectMap = (s: State, input: Protocol.ProjectMapRequest) =>
+      Effect.gen(function* () {
+        if (s.projectMapPolling) return
+        s.projectMapPolling = true
+        yield* Effect.gen(function* () {
+          const startedAt = Date.now()
+          while (s.status === "ready" && s.client) {
+            if (Date.now() - startedAt > PROJECT_MAP_MAX_WAIT_MS) break
+            yield* Effect.sleep(Duration.millis(PROJECT_MAP_POLL_MS))
+            const client = s.client
+            if (!client || s.status !== "ready") break
+            const next = yield* Effect.tryPromise({
+              try: () => client.projectMap(input),
+              catch: Protocol.toSemanticError,
+            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (!next) break
+            if (next.building !== true) {
+              s.phase = undefined
+              s.progress = 1
+              yield* publish(s)
+              return
+            }
+            s.phase = projectMapPhase(next.phase)
+            s.progress = next.progress ?? 0
+            yield* publish(s)
+          }
+          if (s.phase?.startsWith(PROJECT_MAP_PHASE)) {
+            s.phase = undefined
+            yield* publish(s)
+          }
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              s.projectMapPolling = false
+            }),
+          ),
+          Effect.forkIn(s.scope),
+          Effect.asVoid,
+        )
+      })
+
     const readView = Effect.fn("Semantic.readView")(function* (input: Protocol.ReadViewRequest) {
       const s = yield* InstanceState.get(state)
       return yield* dispatch(s, "read_view", (client) => client.readView(input))
@@ -414,7 +460,18 @@ const layer = Layer.effect(
 
     const projectMap = Effect.fn("Semantic.projectMap")(function* (input: Protocol.ProjectMapRequest) {
       const s = yield* InstanceState.get(state)
-      return yield* dispatch(s, "project_map", (client) => client.projectMap(input))
+      const result = yield* dispatch(s, "project_map", (client) => client.projectMap(input))
+      if (result.building === true) {
+        s.phase = projectMapPhase(result.phase)
+        s.progress = result.progress ?? 0
+        yield* publish(s)
+        yield* trackProjectMap(s, input)
+      } else if (s.phase?.startsWith(PROJECT_MAP_PHASE)) {
+        s.phase = undefined
+        s.progress = 1
+        yield* publish(s)
+      }
+      return result
     })
 
     const verifyTest = Effect.fn("Semantic.verifyTest")(function* (input: Protocol.VerifyTestRequest) {
@@ -538,6 +595,10 @@ async function connectToLocator(locatorPath: string, timeoutMs: number): Promise
     { host: "127.0.0.1", port: locator.port, token: locator.token },
     { connect_timeout_ms: timeoutMs },
   )
+}
+
+function projectMapPhase(phase?: string) {
+  return phase === undefined ? PROJECT_MAP_PHASE : `${PROJECT_MAP_PHASE}:${phase}`
 }
 
 function applyPing(s: State, ping: Protocol.PingResult) {

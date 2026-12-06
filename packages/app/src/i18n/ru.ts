@@ -1318,4 +1318,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Выберите, является ли учётная запись сервера резервных копий токеном или паролем пользователя.",
   "settings.backup.form.methodToken": "Токен",
   "settings.backup.form.methodPassword": "Пароль",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

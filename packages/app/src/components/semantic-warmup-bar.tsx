@@ -16,11 +16,13 @@ export function SemanticWarmupBar(props: { class?: string }) {
   const directory = () => sdk().directory
   const state = () => semantic.state(directory())
   const percent = () => Math.round((state()?.progress ?? 0) * 100)
-  const active = () => state()?.status === "starting" || state()?.status === "indexing"
+  const projectMap = () => state()?.phase?.startsWith("project_map") ?? false
+  const active = () => state()?.status === "starting" || state()?.status === "indexing" || projectMap()
   // failed 也保留入口：失败后 30s 冷却期内点击只会返回失败快照，冷却后可重试
   const showAction = () => !active() && (idle() || state()?.status === "failed")
 
   const label = () => {
+    if (projectMap()) return language.t("semantic.warmup.projectMap", { progress: percent() })
     if (state()?.status === "starting") return language.t("semantic.warmup.starting")
     const current = state()?.current
     if (current) return language.t("semantic.warmup.indexing", { progress: percent(), current })

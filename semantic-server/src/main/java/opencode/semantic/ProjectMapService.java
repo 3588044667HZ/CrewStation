@@ -112,6 +112,7 @@ final class ProjectMapService {
   private boolean depsDirty;
   private boolean building;
   private volatile double progress;
+  private volatile String phase = "idle";
 
   JsonObject projectMap(Project project, String basePath, JsonObject params)
       throws JsonRpcServer.RpcException {
@@ -193,6 +194,7 @@ final class ProjectMapService {
     depsDirty = false;
     building = false;
     progress = 0;
+    phase = "idle";
     pendingContentFiles.clear();
   }
 
@@ -209,6 +211,7 @@ final class ProjectMapService {
     invalidateAll();
     building = true;
     progress = 0;
+    phase = "starting";
     Log.info("project_map cache miss (full build); building...");
     Thread thread = new Thread(() -> fullBuild(project, root), "semantic-project-map-build");
     thread.setDaemon(true);
@@ -218,6 +221,7 @@ final class ProjectMapService {
   private void startDepsBuild(Project project, String root) {
     building = true;
     progress = 0;
+    phase = "dependencies";
     Log.info("project_map cache miss (dependencies rebuild); building...");
     Snapshot base = ready;
     List<String> changed = new ArrayList<>(pendingContentFiles);
@@ -232,11 +236,13 @@ final class ProjectMapService {
     try {
       refreshTree(root);
       progress = 0.1;
+      phase = "walk";
       // 全量扫描与依赖计算都在 ReadAction 内（PSI/VFS 只读）
       Snapshot snapshot =
           ReadAction.computeBlocking(
               (ThrowableComputable<Snapshot, RuntimeException>) () -> scan(project, root));
       progress = 0.9;
+      phase = "render";
       JsonObject structure = structureJson(snapshot, root);
       JsonObject dependencies = dependenciesJson(snapshot, root);
       JsonObject hot = hotJson(snapshot, root);
@@ -251,6 +257,7 @@ final class ProjectMapService {
         pendingContentFiles.clear();
         building = false;
         progress = 1;
+        phase = "ready";
       } finally {
         lock.writeLock().unlock();
       }
@@ -264,6 +271,7 @@ final class ProjectMapService {
       try {
         building = false;
         progress = 0;
+        phase = "failed";
       } finally {
         lock.writeLock().unlock();
       }
@@ -275,6 +283,7 @@ final class ProjectMapService {
     try {
       refreshFiles(root, changed);
       progress = 0.2;
+      phase = "dependencies";
       DepsResult result =
           ReadAction.computeBlocking(
               (ThrowableComputable<DepsResult, RuntimeException>)
@@ -290,6 +299,7 @@ final class ProjectMapService {
         pendingContentFiles.clear();
         building = false;
         progress = 1;
+        phase = "ready";
       } finally {
         lock.writeLock().unlock();
       }
@@ -302,6 +312,7 @@ final class ProjectMapService {
       try {
         building = false;
         progress = 0;
+        phase = "failed";
       } finally {
         lock.writeLock().unlock();
       }
@@ -396,18 +407,24 @@ final class ProjectMapService {
 
   // ---- 扫描（structure + entry + dependencies 一次完成） ----
 
-  private static Snapshot scan(Project project, String root) {
+  private Snapshot scan(Project project, String root) {
     Path rootPath = Paths.get(root);
     VirtualFile rootDir = VfsUtil.findFileByIoFile(rootPath.toFile(), true);
     if (rootDir == null) throw new IllegalStateException("project root not found: " + root);
 
     ScanState state = new ScanState();
     walk(rootPath, rootDir, "", true, state);
+    progress = 0.3;
+    phase = "entries";
     state.modules.sort(Comparator.comparing(module -> module.path));
     state.rootFiles.sort(Comparator.naturalOrder());
 
     Index index = buildIndex(project, state);
+    progress = 0.7;
+    phase = "dependencies";
     DepsResult deps = computeDeps(project, root, index);
+    progress = 0.9;
+    phase = "render";
     return new Snapshot(index, state.fingerprint, deps.dependencies, deps.cycles);
   }
 
@@ -1593,6 +1610,7 @@ final class ProjectMapService {
     JsonObject result = new JsonObject();
     result.addProperty("building", true);
     result.addProperty("progress", rounded(progress));
+    result.addProperty("phase", phase);
     if ("dependencies".equals(view)) {
       result.add("project", projectJson(root, 0, null));
       result.add("dependencies", new JsonArray());

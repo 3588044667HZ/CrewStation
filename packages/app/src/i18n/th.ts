@@ -1294,4 +1294,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "เลือกว่าข้อมูลรับรองของเซิร์ฟเวอร์สำรองเป็นโทเค็นหรือรหัสผ่านของผู้ใช้",
   "settings.backup.form.methodToken": "โทเค็น",
   "settings.backup.form.methodPassword": "รหัสผ่าน",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

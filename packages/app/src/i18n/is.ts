@@ -1213,4 +1213,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Veldu hvort skilríki öryggisafritamiðilsins sé tákn eða lykilorð notanda.",
   "settings.backup.form.methodToken": "Tákn",
   "settings.backup.form.methodPassword": "Lykilorð",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

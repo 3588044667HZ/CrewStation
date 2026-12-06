@@ -422,7 +422,10 @@ function verifyOutput(tail: string): string[] {
 const PROJECT_MAP_MODULE_LIMIT = 20
 
 export function renderProjectMap(result: Protocol.ProjectMapResult): string {
-  if (result.building === true) return `project_map building ${Math.round((result.progress ?? 0) * 100)}%`
+  if (result.building === true) {
+    const phase = result.phase === undefined ? "" : ` (${result.phase})`
+    return `project_map building ${Math.round((result.progress ?? 0) * 100)}%${phase}`
+  }
   if ("modules" in result) return projectMapStructure(result)
   if ("dependencies" in result) return projectMapDependencies(result)
   return projectMapHot(result)

@@ -176,3 +176,4 @@
 | 2026-12-04 21:11 | provider-catalog-refresh-manual | - | fix(provider): stop materializing catalog models on connect; refresh provider state on catalog revision change | not built | not built |
 | 2026-12-04 22:58 | permission-timeout-manual | - | fix(permission): timeout unanswered requests; auto-respond restored pending requests after reconnect | not built | not built |
 | 2026-12-05 10:50 | 261205-1050-ef9d9e6-dirty | ef9d9e6 | 未提交改动 | 261205-1050-ef9d9e6-dirty | 261205-1050-ef9d9e6-dirty |
+| 2026-12-06 13:08 | 261206-1308-f5fef39-dirty | f5fef39 | feat: finalize standalone CrewStation configuration and policies | 261206-1308-f5fef39-dirty | 261206-1308-f5fef39-dirty |

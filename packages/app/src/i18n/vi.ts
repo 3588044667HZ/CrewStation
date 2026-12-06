@@ -1225,4 +1225,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Chọn xem thông tin đăng nhập của máy chủ sao lưu là mã thông báo hay mật khẩu người dùng.",
   "settings.backup.form.methodToken": "Mã thông báo",
   "settings.backup.form.methodPassword": "Mật khẩu",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

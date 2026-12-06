@@ -1219,4 +1219,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "चुनें कि बैकअप सर्वर क्रेडेंशियल टोकन है या उपयोगकर्ता पासवर्ड।",
   "settings.backup.form.methodToken": "टोकन",
   "settings.backup.form.methodPassword": "पासवर्ड",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

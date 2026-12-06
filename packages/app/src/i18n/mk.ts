@@ -1222,4 +1222,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Изберете дали акредитивот на серверот за резервни копии е токен или корисничка лозинка.",
   "settings.backup.form.methodToken": "Токен",
   "settings.backup.form.methodPassword": "Лозинка",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }

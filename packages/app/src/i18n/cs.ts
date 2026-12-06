@@ -1219,4 +1219,5 @@ export const dict = {
   "settings.backup.form.credentialTypeDescription": "Vyberte, zda je přihlašovací údaj záložního serveru token nebo heslo uživatele.",
   "settings.backup.form.methodToken": "Token",
   "settings.backup.form.methodPassword": "Heslo",
+  "semantic.warmup.projectMap": "Building project map... {{progress}}%",
 }
