@@ -1,0 +1,159 @@
+# Tool 注册、可见性与权限
+
+## 1. 总链路
+
+```text
+ToolRegistry
+  -> builtin tools
+  -> plugin tools
+  -> pack tools
+  -> MCP tools
+  -> SessionTools.resolve
+  -> AI SDK tool objects
+  -> SessionProcessor
+```
+
+核心文件：
+
+| 文件 | 作用 |
+| --- | --- |
+| `packages/opencode/src/tool/registry.ts` | 工具注册、显隐、MCP/plugin/pack 合并 |
+| `packages/opencode/src/tool/tool.ts` | `Tool.define`、exposure、参数解码、截断 |
+| `packages/opencode/src/session/tools.ts` | 把 tool def 转成 AI SDK tools，合并 MCP 资源工具 |
+| `packages/opencode/src/tool/activation.ts` | deferred 工具激活 |
+| `packages/opencode/src/session/processor.ts` | 执行工具、写 tool part、处理结果 |
+
+## 2. Exposure
+
+`Tool.Exposure`：
+
+| 值 | 含义 |
+| --- | --- |
+| `direct` | 默认可见，进入模型 tool list |
+| `deferred` | 不在初始列表，经 `fallback_option_direct` 或激活后使用 |
+| `hidden` | 不可见，但可被内部解析/执行 |
+
+`ToolRegistry.tools()` 只返回 visible；`all()` 返回可执行集合。`SessionTools.resolve` 同时构建：
+
+- `catalog.visible`：模型可见
+- `catalog.execution`：可执行
+- `catalog.active` / `hidden` / `activated`：请求前过滤
+
+`fallback_option_direct` 负责把 deferred 工具激活。
+
+## 3. 内建工具分组
+
+| 组 | 工具 |
+| --- | --- |
+| 文件 | `read`、`write`、`edit`、`apply_patch`、`glob`、`grep`、`read_view` |
+| Shell/进程 | `shell`、`lsp` |
+| 交互 | `question`、`todo`、`skill`、`task` |
+| Web | `webfetch`、`websearch` |
+| MCP | `mcp`、`list_mcp_resources`、`list_mcp_resource_templates`、`read_mcp_resource` |
+| 语义 | `blast_radius`、`project_map`、`edit_batch`、`edit_transaction`、`verify_test` |
+| Agent Teams | `dispatch`、`team`、`agent_send`、`agent_inbox`、`blackboard`、`context` |
+| 输出 | `tell_user`、`show_image`、`fallback_option_direct` |
+| Code Mode | `code_mode`（experimental） |
+
+## 4. 执行管线
+
+```text
+model tool call
+  -> AI SDK execute
+  -> plugin tool.execute.before
+  -> tool.execute(args, ctx)
+  -> ctx.ask -> Permission.ask
+  -> result
+  -> plugin tool.execute.after
+  -> processor.completeToolCall
+```
+
+- `ctx.ask` 合并 `agent.permission` 与 `session.permission`。
+- `ctx.metadata` 更新 tool part 的 running 状态。
+- 输出经 `Truncate` 截断；完整输出可落到 tool-output store。
+- abort 后仍完成 tool call，避免历史中留下未完成调用。
+- `Tool.InvalidArgumentsError` 是 canonical “重写输入”错误，模型会收到可读提示。
+
+## 5. 权限
+
+### 规则评估
+
+`packages/opencode/src/permission/index.ts`：
+
+```text
+evaluate(permission, pattern, sessionApproved, agentRuleset)
+  -> findLast(match)
+  -> default: ask
+```
+
+- 显式 `deny` 立即失败。
+- session 级 `always` 批准优先于 agent ruleset。
+- 全部 `allow` 直接通过。
+- 仍为 `ask` 时读取 `auto_approve`。
+
+### auto_approve
+
+```ts
+auto_approve:
+  | boolean
+  | {
+      global?: boolean
+      directories?: Record<string, boolean>
+      sessions?: Record<string, boolean>
+    }
+```
+
+scope 优先级：
+
+```text
+session true -> session false -> directory true -> directory false -> global true -> ask
+```
+
+- `false` 会压过更宽范围的 `true`。
+- 只处理会 ask 的请求，不绕过 deny。
+- 命中时发布 `permission.auto_approved`，带 scope。
+- 全局配置只改 `auto_approve` 时发布 `permission.policy_updated`，服务重新评估 pending。
+
+### 超时与 pending
+
+- 默认 10 分钟；`OPENCODE_PERMISSION_TIMEOUT` 毫秒覆盖。
+- 超时发布 `permission.replied(reject)` 并抛 `TimedOutError`。
+- pending 是进程内状态；instance dispose 全部 reject。
+- `reject` 会拒绝同一 session 的所有 pending。
+- `always` 把 patterns 加入 session 级 approved。
+
+## 6. MCP
+
+- `packages/opencode/src/mcp/*` 管理 server、client、tool catalog、auth。
+- MCP 工具通过 `mcp.tools()` 动态加入。
+- MCP resource 工具在 server 支持 resources 时注入。
+- MCP 动态工具名需要进入 active 列表；否则可能在 `visibleToolNames` 过滤时丢失。
+- 这是一个待验证的回归点：用启用 MCP server 的 session 检查工具是否出现在模型 tool list。
+
+## 7. 语义工具
+
+- `read_view` 默认暴露；其余由 `semantic.tools` 开启。
+- 语义工具在 engine 未 ready 时返回 `project_map unavailable` / indexing 进度，不抛异常到会话。
+- `project_map` building 时工具内部有限等待（120s），见 `docs/semantic-engine.md`。
+- 语义工具写操作必须经 `WriteGate` 与 journal 恢复检查。
+
+## 8. Agent Teams 工具
+
+- 只在 `experimental.agent_teams` 开启时注册。
+- 子代理默认无 `dispatch` 权限；需要 agent 配置显式放开。
+- `agent_send` 需要 `agent_message` 权限。
+- `autonomy` 外部目录在派发前校验；高风险路径拒绝。
+- 详见 `docs/agent-teams.md`。
+
+## 9. 审查清单
+
+- [ ] 新工具是否有明确 `exposure`，是否进入正确的 active/visible 集合。
+- [ ] 参数 schema 是否严格；未知字段是否兼容。
+- [ ] 执行前是否触发 plugin hooks。
+- [ ] 是否通过 `ctx.ask` 请求正确权限 key/pattern。
+- [ ] `always`/`deny`/`auto_approve` 顺序是否保持。
+- [ ] 输出是否截断，完整输出是否有上限和清理。
+- [ ] MCP 动态工具是否可见（重点回归）。
+- [ ] 语义工具是否在 engine 不可用时安全降级。
+- [ ] Agent Teams 工具是否只在开关开启时注册。
+- [ ] abort 后 tool part 是否完成，历史是否一致。
