@@ -28,7 +28,8 @@
 | 8 | [semantic-engine.md](semantic-engine.md) | JetBrains 语义引擎、IDE 发现、索引、project_map、授权边界 |
 | 9 | [configuration-and-storage.md](configuration-and-storage.md) | CrewStation 配置、数据目录、数据库、auth、backup 和迁移 |
 | 10 | [build-and-testing.md](build-and-testing.md) | 构建/打包/部署、Build ID、BUILD.md、测试命令与已知失败 |
-| 11 | [review-guide.md](review-guide.md) | 审查顺序、风险清单、当前已知问题和近期提交审查点 |
+| 11 | [model-catalog.md](model-catalog.md) | 构建期模型快照来源、声明式 hooks、manifest 与 Catalog 验证 |
+| 12 | [review-guide.md](review-guide.md) | 审查顺序、风险清单、当前已知问题和近期提交审查点 |
 
 ## 快速开始
 

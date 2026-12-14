@@ -145,3 +145,12 @@ bun run check:v1-boundary
 - [ ] 测试从包目录运行，没有用根脚本。
 - [ ] 已知失败是否被误认为本次回归。
 - [ ] 没有把密钥、token、部署凭据写入构建脚本或文档。
+
+## 9. 模型快照
+
+构建期模型 catalog 不再由打包器临时发请求或启动 localhost 服务，而是由
+`packages/opencode/script/generate.ts` 调用 `models-snapshot.ts` 的纯生成流程：
+source 解析 -> JSON 校验 -> 声明式 hooks（remove/add/rename/patch）-> manifest。
+
+完整的来源优先级、hooks 格式、环境变量、manifest 和验证命令见
+[model-catalog.md](model-catalog.md)。

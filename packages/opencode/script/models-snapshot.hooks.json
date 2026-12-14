@@ -1,0 +1,9 @@
+{
+  "rename": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "name": "DeepSeek V4.1 Flash 1214"
+    }
+  ]
+}
