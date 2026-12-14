@@ -174,7 +174,7 @@ function ServerStatusPopoverView(props: { state: ServerStatusState }) {
     <div class="flex items-center gap-1 w-[360px] rounded-xl shadow-[var(--shadow-lg-border-base)]">
       <Tabs
         aria-label={props.state.ariaLabel}
-        class="tabs bg-background-strong rounded-xl overflow-hidden"
+        class="tabs bg-background-strong rounded-xl overflow-hidden shadow-[var(--shadow-lg-border-base)]"
         data-component="tabs"
         data-active="servers"
         defaultValue="servers"
@@ -292,9 +292,16 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
   )
   const pluginCount = createMemo(() => plugins().length)
   const pluginEmpty = createMemo(() => pluginEmptyMessage(language.t("dialog.plugins.empty"), "opencode.json"))
+  const openStatus = () => {
+    const run = ++dialogRun
+    void import("./settings-v2").then((x) => {
+      if (dialogDead || dialogRun !== run) return
+      dialog.show(() => <x.DialogSettings defaultValue="status" />)
+    })
+  }
 
   return (
-    <div class="flex items-center gap-1 w-[360px] rounded-xl shadow-[var(--shadow-lg-border-base)]">
+    <div class="flex flex-col gap-1.5 w-[360px]">
       <Tabs
         aria-label={language.t("status.popover.ariaLabel")}
         class="tabs bg-background-strong rounded-xl overflow-hidden"
@@ -505,6 +512,9 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
             </div>
           </Tabs.Content>
       </Tabs>
+      <Button variant="secondary" class="h-8 w-full" onClick={openStatus}>
+        {language.t("settings.status.title")}
+      </Button>
     </div>
   )
 }

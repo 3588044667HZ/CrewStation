@@ -113,6 +113,7 @@ const live: Layer.Layer<
         plugin,
         flags,
         isWorkflow,
+        boost: cfg.experimental?.boost,
       })
 
       // Wire up toolExecutor for DWS workflow models so that tool calls

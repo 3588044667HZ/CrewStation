@@ -373,16 +373,43 @@ it.instance("updates config and preserves empty shell sentinel", () =>
   }),
 )
 
-it.effect("updates global config and omits empty shell key in json", () =>
-  withGlobalConfig({ config: { shell: "bash" } }, ({ dir }) =>
-    Effect.gen(function* () {
-      yield* Config.use.updateGlobal({ shell: "" })
+  it.effect("updates global config and omits empty shell key in json", () =>
+    withGlobalConfig({ config: { shell: "bash" } }, ({ dir }) =>
+      Effect.gen(function* () {
+        yield* Config.use.updateGlobal({ shell: "" })
 
-      const writtenConfig = yield* FSUtil.use.readJson(path.join(dir, "crewstation.json"))
-      expect(writtenConfig).not.toHaveProperty("shell")
-    }),
-  ),
-)
+        const writtenConfig = yield* FSUtil.use.readJson(path.join(dir, "crewstation.json"))
+        expect(writtenConfig).not.toHaveProperty("shell")
+      }),
+    ),
+  )
+
+  it.effect("writes experimental.boost overrides to global config", () =>
+    withGlobalConfig({ config: {} }, ({ dir }) =>
+      Effect.gen(function* () {
+        yield* Config.use.updateGlobal({
+          experimental: {
+            boost: {
+              enabled: true,
+              output_tokens: 64_000,
+              output_headroom_tokens: 8_000,
+              context_multiplier: 1.5,
+            },
+          },
+        })
+
+        const writtenConfig = (yield* FSUtil.use.readJson(path.join(dir, "crewstation.json"))) as {
+          experimental?: { boost?: Record<string, unknown> }
+        }
+        expect(writtenConfig.experimental?.boost).toMatchObject({
+          enabled: true,
+          output_tokens: 64_000,
+          output_headroom_tokens: 8_000,
+          context_multiplier: 1.5,
+        })
+      }),
+    ),
+  )
 
 it.effect("updates global config and omits empty shell key in jsonc", () =>
   withGlobalConfig({ config: { shell: "bash", model: "test/model" }, name: "crewstation.jsonc" }, ({ dir }) =>

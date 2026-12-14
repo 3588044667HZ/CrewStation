@@ -1093,6 +1093,16 @@ export default function LegacyLayout(props: ParentProps) {
     return commands
   })
 
+  command.register("status", () => [
+    {
+      id: "status.open",
+      title: language.t("command.status.open"),
+      category: language.t("command.category.settings"),
+      keybind: "mod+shift+d",
+      onSelect: () => openSettings("status"),
+    },
+  ])
+
   function connectProvider() {
     const run = ++dialogRun
     void import("@/components/dialog-connect-provider").then((x) => {
@@ -1109,14 +1119,14 @@ export default function LegacyLayout(props: ParentProps) {
     })
   }
 
-  function openSettings() {
+  function openSettings(defaultValue?: string) {
     const run = ++dialogRun
-    const module = settings.general.newLayoutDesigns()
+    const module = settings.general.newLayoutDesigns() || defaultValue === "status"
       ? import("@/components/settings-v2")
       : import("@/components/dialog-settings")
     void module.then((x) => {
       if (dialogDead || dialogRun !== run) return
-      dialog.show(() => <x.DialogSettings />)
+      dialog.show(() => <x.DialogSettings defaultValue={defaultValue} />)
     })
   }
 

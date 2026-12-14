@@ -173,6 +173,7 @@ function completedCompactions(messages: SessionV1.WithParts[]) {
 function preserveRecentBudget(input: { cfg: ConfigV1.Info; model: Provider.Model }) {
   return (
     input.cfg.compaction?.preserve_recent_tokens ??
+    (input.cfg.experimental?.boost?.enabled === true ? input.cfg.experimental.boost.preserve_recent_tokens : undefined) ??
     Math.min(MAX_PRESERVE_RECENT_TOKENS, Math.max(MIN_PRESERVE_RECENT_TOKENS, Math.floor(usable(input) * 0.25)))
   )
 }

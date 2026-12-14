@@ -4,6 +4,7 @@ import type { JSONSchema7 } from "@ai-sdk/provider"
 import type * as Provider from "./provider"
 import type * as ModelsDev from "@crewstation/core/models-dev"
 import { iife } from "@/util/iife"
+import type { ConfigBoostV1 } from "@crewstation/core/v1/config/boost"
 
 type Modality = NonNullable<ModelsDev.Model["modalities"]>["input"][number]
 
@@ -1478,8 +1479,16 @@ export function providerOptions(model: Provider.Model, options: { [x: string]: a
   return { [key]: normalized }
 }
 
-export function maxOutputTokens(model: Provider.Model, outputTokenMax = OUTPUT_TOKEN_MAX): number {
-  return Math.min(model.limit.output, outputTokenMax) || outputTokenMax
+export function maxOutputTokens(
+  model: Provider.Model,
+  outputTokenMax = OUTPUT_TOKEN_MAX,
+  boost?: ConfigBoostV1.Info,
+): number {
+  const requested =
+    boost?.enabled === true
+      ? Math.max(1, (boost.output_tokens ?? outputTokenMax) + (boost.output_headroom_tokens ?? 0))
+      : outputTokenMax
+  return Math.min(model.limit.output, requested) || requested
 }
 
 type JsonRecord = Record<string, unknown>

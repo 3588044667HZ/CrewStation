@@ -9,6 +9,8 @@ import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
 import { usePlatform } from "@/context/platform"
 import { useTabs } from "@/context/tabs"
+import { useCommand, type CommandOption } from "@/context/command"
+import { useDialog } from "@crewstation/ui/context/dialog"
 import { MobileSessionTabs } from "@/pages/layout/mobile-session-tabs"
 import { setV2Toast, ToastRegion } from "@/utils/toast"
 
@@ -44,6 +46,7 @@ export default function NewLayout(props: ParentProps) {
         "padding-bottom": "env(safe-area-inset-bottom, 0px)",
       }}
     >
+      <StatusCommand />
       <Titlebar
         update={update}
         debugTools={
@@ -92,4 +95,29 @@ export default function NewLayout(props: ParentProps) {
       <ToastRegion v2 />
     </div>
   )
+}
+
+function StatusCommand() {
+  const command = useCommand()
+  const language = useLanguage()
+  const dialog = useDialog()
+
+  command.register("status", () => {
+    const commands: CommandOption[] = [
+      {
+        id: "status.open",
+        title: language.t("command.status.open"),
+        category: language.t("command.category.settings"),
+        keybind: "mod+shift+d",
+        onSelect: () => {
+          void import("@/components/settings-v2").then((x) => {
+            dialog.show(() => <x.DialogSettings defaultValue="status" />)
+          })
+        },
+      },
+    ]
+    return commands
+  })
+
+  return null
 }

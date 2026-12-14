@@ -65,4 +65,30 @@ describe("session.context-budget", () => {
     expect(ContextBudget.totalBudget({ limit: { context: 1_000_000 } })).toBe(160_000)
     expect(ContextBudget.totalBudget({ limit: { context: 0 } })).toBe(160_000)
   })
+
+  test("applies boost multiplier and max chars", () => {
+    expect(
+      ContextBudget.totalBudget(
+        { limit: { context: 1_000_000 } },
+        { enabled: true, context_multiplier: 2, context_max_chars: 320_000 },
+      ),
+    ).toBe(320_000)
+  })
+
+  test("scales section limits with the boost multiplier", () => {
+    const output = ContextBudget.assembleSections(
+      [
+        {
+          id: "instructions",
+          content: "x".repeat(200),
+          stability: "session",
+          priority: 10,
+          maxChars: 100,
+        },
+      ],
+      200,
+      2,
+    )
+    expect(output[0]).toBe("x".repeat(200))
+  })
 })

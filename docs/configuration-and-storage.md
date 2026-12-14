@@ -222,7 +222,61 @@ migration 行为（`packages/core/src/database/migration.ts`）：
 - 旧 `opencode-dev.db` 仍被运行中的旧 app 写入；新库是迁移时快照。
 - 旧 `.opencode` 中的 `memory.md` 已复制到 `.crewstation/memory.md`。
 
-## 9. 审查清单
+## 9. Boost 覆盖
+
+设置入口：`Settings → Developer → Boost`。
+
+配置位置：全局 `crewstation.jsonc` 的 `experimental.boost`。
+
+```jsonc
+{
+  "experimental": {
+    "boost": {
+      "enabled": true,
+      "output_tokens": 64000,
+      "output_headroom_tokens": 8000,
+      "context_multiplier": 1.5,
+      "context_max_chars": 240000,
+      "tool_output_multiplier": 2,
+      "compaction_reserve_tokens": 32000,
+      "preserve_recent_tokens": 30000
+    }
+  }
+}
+```
+
+实际生效点：
+
+- 输出上限：`ProviderTransform.maxOutputTokens`（仍 clamp 到 `model.limit.output`）
+- system prompt 预算：`ContextBudget.totalBudget` / `assembleSections`
+- 通用工具输出与 read：`Truncate.limits`
+- 压缩预留：`session/overflow.ts`
+- 压缩后保留最近 tokens：`session/compaction.ts`
+
+Boost 不影响权限、认证、provider 真实上限、SQLite/HTTP body 或 semantic 授权边界。
+
+## 10. 全局状态面板
+
+入口：
+
+- `Settings → Developer → Status`
+- 命令面板 `Open global status`
+- 快捷键 `mod+shift+d`
+- 标题栏状态弹层底部的 `Global status`
+
+面板只展示全局运行时信息：
+
+- Overview：GUI/server build、health、server URL/auth type、全局默认 model/small_model
+- Providers：provider 数量、模型数量、连接状态、provider 列表
+- Services：活动目录的 MCP、LSP、semantic、plugins
+- Storage：config/state/home/project 路径、Boost 限制、全局警告
+- Diagnostics：全局事件计数、service/init 错误、DebugBar、桌面端日志导出
+
+不读取或展示 session、消息、token 用量、权限请求、团队成员等会话特有数据。
+
+完整设计：`specs/status-panel.md`。
+
+## 11. 审查清单
 
 - [ ] 任意读取配置的代码是否只使用 `crewstation.json(c)` / `.crewstation`。
 - [ ] 是否仍存在静默回退旧项目配置的路径。
@@ -234,3 +288,5 @@ migration 行为（`packages/core/src/database/migration.ts`）：
 - [ ] backup 是否包含敏感文件，凭据是否按密码级保护。
 - [ ] 服务端认证 env 名称在两层实现中是否一致。
 - [ ] 文档中的旧 `.opencode` / `opencode.json` 描述是否误导用户。
+- [ ] Boost 值是否仍被模型/provider 上限和权限/安全边界正确 clamp。
+- [ ] 状态面板是否只聚合全局数据，不引入 session/团队字段。

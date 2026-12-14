@@ -76,9 +76,11 @@ const layer = Layer.effect(
       const configSvc = yield* Effect.serviceOption(Config.Service)
       if (Option.isNone(configSvc)) return { maxLines: MAX_LINES, maxBytes: MAX_BYTES }
       const cfg = yield* configSvc.value.get().pipe(Effect.catch(() => Effect.succeed(undefined)))
+      const boost = cfg?.experimental?.boost
+      const multiplier = boost?.enabled === true ? (boost.tool_output_multiplier ?? 1) : 1
       return {
-        maxLines: cfg?.tool_output?.max_lines ?? MAX_LINES,
-        maxBytes: cfg?.tool_output?.max_bytes ?? MAX_BYTES,
+        maxLines: Math.max(1, Math.floor((cfg?.tool_output?.max_lines ?? MAX_LINES) * multiplier)),
+        maxBytes: Math.max(1, Math.floor((cfg?.tool_output?.max_bytes ?? MAX_BYTES) * multiplier)),
       }
     })
 

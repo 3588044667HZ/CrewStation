@@ -11,6 +11,8 @@ import { SettingsModelsV2 } from "./models"
 import "./settings-v2.css"
 import { SettingsServersV2 } from "./servers"
 import { SettingsBackupV2 } from "./backup"
+import { SettingsBoostV2 } from "./boost"
+import { SettingsStatusV2 } from "./status"
 import { useDialog } from "@crewstation/ui/context/dialog"
 import { useLayout } from "@/context/layout"
 import { useTabs } from "@/context/tabs"
@@ -105,6 +107,20 @@ export const DialogSettings: Component<{
                     </TabsV2.Trigger>
                   </div>
                 </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <TabsV2.SectionTitle>{language.t("settings.section.developer")}</TabsV2.SectionTitle>
+                  <div class="flex flex-col gap-1.5 w-full">
+                    <TabsV2.Trigger value="status">
+                      <Icon name="status" />
+                      {language.t("settings.status.title")}
+                    </TabsV2.Trigger>
+                    <TabsV2.Trigger value="boost">
+                      <Icon name="sliders" />
+                      {language.t("settings.boost.title")}
+                    </TabsV2.Trigger>
+                  </div>
+                </div>
               </div>
             </div>
             <div class="settings-v2-nav-footer">
@@ -131,6 +147,12 @@ export const DialogSettings: Component<{
 
         <TabsV2.Content value="backup" class="settings-v2-panel">
           <SettingsBackupV2 />
+        </TabsV2.Content>
+        <TabsV2.Content value="status" class="settings-v2-panel">
+          <SettingsStatusV2 directory={directory()} />
+        </TabsV2.Content>
+        <TabsV2.Content value="boost" class="settings-v2-panel">
+          <SettingsBoostV2 />
         </TabsV2.Content>
       </TabsV2>
     </Dialog>

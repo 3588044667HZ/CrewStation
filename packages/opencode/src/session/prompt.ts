@@ -1310,6 +1310,7 @@ const layer = Layer.effect(
               MessageV2.toModelMessagesEffect(msgs, model),
             ])
             const format = lastUser.format ?? { type: "text" as const }
+            const boost = (yield* config.get()).experimental?.boost
             const system = ContextBudget.assembleSections(
               [
                 {
@@ -1366,7 +1367,8 @@ const layer = Layer.effect(
                     ]
                   : []),
               ],
-              ContextBudget.totalBudget(model),
+              ContextBudget.totalBudget(model, boost),
+              boost?.context_multiplier ?? 1,
             )
             const result = yield* handle.process({
               user: lastUser,

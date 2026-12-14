@@ -10,6 +10,7 @@ import type { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { SystemPrompt } from "../system"
 import { ContextBudget } from "../context-budget"
+import type { ConfigBoostV1 } from "@crewstation/core/v1/config/boost"
 import { InstallationVersion } from "@crewstation/core/installation/version"
 import { Effect, Record } from "effect"
 import { jsonSchema, tool as aiTool, type ModelMessage, type Tool } from "ai"
@@ -35,6 +36,7 @@ type PrepareInput = {
   readonly plugin: Plugin.Interface
   readonly flags: RuntimeFlags.Info
   readonly isWorkflow: boolean
+  readonly boost?: ConfigBoostV1.Info
 }
 
 export type Prepared = {
@@ -59,6 +61,7 @@ const mergeOptions = (target: Record<string, any>, source: Record<string, any> |
 export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: PrepareInput) {
   const isOpenaiOauth = input.provider.id === "openai" && input.auth?.type === "oauth"
   const basePrompt = input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)
+  const totalChars = ContextBudget.totalBudget(input.model, input.boost)
   const assembled = ContextBudget.assembleSections(
     [
       {
@@ -73,7 +76,7 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
         content: input.system.join("\n"),
         stability: "session",
         priority: 100,
-        maxChars: ContextBudget.totalBudget(input.model),
+        maxChars: totalChars,
       },
       ...(input.user.system
         ? [
@@ -87,7 +90,8 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
           ]
         : []),
     ],
-    ContextBudget.totalBudget(input.model),
+    totalChars,
+    input.boost?.context_multiplier ?? 1,
   )
   const system = [assembled.join("\n")]
 
@@ -152,7 +156,7 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
         : undefined,
       topP: input.agent.topP ?? ProviderTransform.topP(input.model),
       topK: ProviderTransform.topK(input.model),
-      maxOutputTokens: ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
+      maxOutputTokens: ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax, input.boost),
       options,
     },
   )

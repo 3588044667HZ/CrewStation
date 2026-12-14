@@ -181,6 +181,14 @@ agent > project reference directories are allowed for external_directory
 
 packages/app/src/i18n/parity.test.ts 当前仍失败：多个 locale 缺少既有的 semantic/agent-teams 文案 key（约 109 个）。本次 semantic.warmup.projectMap 已补到全部 locale，未新增缺失 key；该失败属于已有翻译债。
 
+### 5.12 Boost 覆盖
+
+experimental.boost 是显式 opt-in 的运行时覆盖：输出预算/正文预留、上下文倍率、工具输出倍率、压缩预留与保留 tokens。它仍受模型输出上限、上下文窗口、权限与认证边界约束。审查时确认 enabled=false 时所有覆盖都失效，且 server 端 clamp 生效。
+
+### 5.13 全局状态面板
+
+`Settings → Developer → Status` 只读取全局运行时状态：build/health、provider catalog、活动目录服务、路径/Boost、诊断。禁止加入当前 session、消息、token、权限、finish reason 或团队成员字段。实现入口见 `packages/app/src/components/settings-v2/status.tsx`，设计见 `specs/status-panel.md`。
+
 ## 6. 近期提交审查地图
 
 `f5fef39` 的主要变更面：

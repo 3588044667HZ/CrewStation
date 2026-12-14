@@ -1,3 +1,5 @@
+import type { ConfigBoostV1 } from "@crewstation/core/v1/config/boost"
+
 // 上下文 section 的字符预算：按来源独立截断，避免单个来源挤占整个 system prompt。
 export const LIMITS = {
   base: 48 * 1024,
@@ -25,12 +27,17 @@ const SYSTEM_CONTEXT_RATIO = 0.15
 const MIN_SYSTEM_CONTEXT_CHARS = 12_000
 const MAX_SYSTEM_CONTEXT_CHARS = 160_000
 
-export function totalBudget(model: { readonly limit: { readonly context: number } }): number {
+export function totalBudget(
+  model: { readonly limit: { readonly context: number } },
+  boost?: ConfigBoostV1.Info,
+): number {
   const context = model.limit.context
-  if (!Number.isFinite(context) || context <= 0) return MAX_SYSTEM_CONTEXT_CHARS
+  const max = boost?.enabled === true && boost.context_max_chars ? boost.context_max_chars : MAX_SYSTEM_CONTEXT_CHARS
+  if (!Number.isFinite(context) || context <= 0) return max
+  const multiplier = boost?.enabled === true ? (boost.context_multiplier ?? 1) : 1
   return Math.max(
     MIN_SYSTEM_CONTEXT_CHARS,
-    Math.min(MAX_SYSTEM_CONTEXT_CHARS, Math.floor(context * CHARACTERS_PER_TOKEN * SYSTEM_CONTEXT_RATIO)),
+    Math.min(max, Math.floor(context * CHARACTERS_PER_TOKEN * SYSTEM_CONTEXT_RATIO * multiplier)),
   )
 }
 
@@ -76,6 +83,7 @@ const STABILITY_ORDER: Record<Stability, number> = {
 export function assembleSections(
   sections: readonly PromptSection[],
   totalChars = Number.POSITIVE_INFINITY,
+  multiplier = 1,
 ): string[] {
   const present = sections.filter((section): section is PromptSection & { content: string } => !!section.content)
   if (present.length === 0) return []
@@ -83,7 +91,7 @@ export function assembleSections(
   const allocation = new Map<string, number>()
   let remaining = Math.max(0, totalChars)
   for (const section of present.toSorted((a, b) => b.priority - a.priority)) {
-    const max = Math.min(section.maxChars, remaining)
+    const max = Math.min(Math.floor(section.maxChars * multiplier), remaining)
     allocation.set(section.id, Math.max(0, max))
     remaining = Math.max(0, remaining - Math.min(section.content.length, max))
   }
