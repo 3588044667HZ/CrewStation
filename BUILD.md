@@ -179,3 +179,4 @@
 | 2026-12-06 13:08 | 261206-1308-f5fef39-dirty | f5fef39 | feat: finalize standalone CrewStation configuration and policies | 261206-1308-f5fef39-dirty | 261206-1308-f5fef39-dirty |
 | 2026-12-14 13:07 | 261214-1307-4f8b98b-dirty | 4f8b98b | feat(settings): add global status panel and Boost runtime limit overrides; docs: add human source review maps | 261214-1307-4f8b98b-dirty | 261214-1307-4f8b98b-dirty |
 | 2026-12-15 15:40 | 261215-1540-9024f77-dirty | 9024f77 | feat(build): add declarative model snapshot pipeline; feat(settings): add status panel and boost runtime limits | 261215-1540-9024f77-dirty | 261215-1540-9024f77-dirty |
+| 2026-12-15 20:11 | 261215-2011-bfa334d-dirty | bfa334d | chore: update local build marker; docs: remove legacy docs site and update rewrite plan; fix: remove legacy repo links and OpenCode wordmark; refactor(skill): rename built-in customization skill | 261215-2011-bfa334d-dirty | 261215-2011-bfa334d-dirty |
