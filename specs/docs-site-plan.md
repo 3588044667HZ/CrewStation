@@ -1,132 +1,116 @@
-# 文档站审计与目录草案
+# 文档站重写计划
 
-状态：暂缓，等功能基本稳定后再写；目录草案保留。
+状态：旧文档站 `packages/web` 已整体删除；待按“维护者就是使用者”的单视角重写，站点实现暂未启动。
 
-## 1. 现有 `packages/web` 审计
+## 1. 读者与定位
 
-现状：
+本站是 **CrewStation 独立维护版** 的文档站，不是 OpenCode 官方文档的镜像或通用教程站。
 
-- Astro 5.7.13 + Starlight 0.34.3。
-- `base: "/docs"`，`output: "server"`，Cloudflare adapter。
-- 内容位于 `src/content/docs`，已有约 35 篇英文文档，并带 18 个语言目录。
-- 侧边栏是上游官方文档结构：Usage / Configure / Develop。
-- i18n 中间件按 cookie、Accept-Language 和 `/docs/:locale` 重定向。
-- `astro:build:done` 会调用 `packages/opencode/script/schema.ts` 生成 config/tui schema。
-- 主题和页面组件依赖 `toolbeam-docs-theme` 及上游品牌资源。
+- 唯一核心读者是维护者型使用者：维护者就是使用者，是同一个人在使用、构建、修改和修复，不拆成“使用者文档”和“维护者文档”两套。
+- 写作采用用户本人的真实视角：我为什么用、怎么装、怎么配、怎么用、坏了怎么判断、我该改哪里、怎么验证。
+- 不预设读者背后还有另一个开发或运维团队；能自己恢复的就写清恢复步骤，需要改代码的就直接写到文件、脚本和边界。
+- 只想正常使用 OpenCode、不打算修改 harness（prompt、tools、provider 适配、session、构建链、打包）的人：直接使用 OpenCode 官方版本。本站不重复其通用教程。
 
-可复用：
+## 2. 核心原则
 
-- Starlight 的 MDX、搜索、代码高亮、侧边栏、i18n 机制。
-- 现有的 `Head`、`Header`、`Footer`、`PageFrame`、`LanguageSelect` 组件思路。
-- 现有文档的配置、provider、MCP、LSP 等通用内容，可作为二次整理素材。
+- 单视角、单主线：不把“使用”和“维护”拆成互不相关的章节；每个主题从真实使用场景出发，顺着写到配置、构建、排障和修复。
+- 问题导向优先于功能罗列：先回答“我想完成什么”和“出了问题怎么修”，再补参考信息。
+- 修复形成闭环：现象 → 立即恢复（先不读源码）→ 定位（日志、配置、版本、构建标记）→ 根因与修改（文件、脚本、约束）→ 验证 → 防回归。
+- 不假设有别人代修：文档中的命令、PATH、脚本、环境都以自己能直接操作为准。
+- 命令、路径、行为以当前仓库的脚本、`specs/`、`BUILD.md` 为准，不抄旧 `packages/web` 的上游内容。
+- 文档与实现一起审查；新增功能或修复 bug 时同步补使用说明、故障排查和验证方式。
 
-不建议直接复用为本地文档站的原因：
+## 3. 信息架构
 
-- 现有内容面向官方发行版，安装方式是 npm/brew/install script，与本仓库“源码构建、独立维护”的目标不一致。
-- 本地文档如果直接写进同一个 content tree，会和上游多语言目录、官方侧边栏混在一起，后续同步容易冲突。
-- Cloudflare server output、SST 配置和 schema 生成 hook 会把本地文档绑定到上游部署链路。
-- 本仓库新增的 Agent Teams、语义引擎、LAN/Tailscale、独立 server 等内容在现有侧边栏中没有位置。
+### 开始使用
 
-结论：优先新建 `packages/docs`，复用 Astro + Starlight 技术栈和少量 UI 组件；先做静态站点，部署方式后定。暂不修改 `packages/web`。
+1. 先选对版本：OpenCode 官方版 vs CrewStation 独立版
+2. 环境准备、源码构建与安装
+3. 首次启动
+4. 选择 Provider / Model
+5. 选择运行形态：CLI、TUI、Desktop、Web GUI、独立 Server
 
-## 2. 目标
+### 日常使用与维护
 
-- 面向本仓库用户，而不是上游官方用户。
-- 覆盖“从源码到可用”的完整路径：环境、构建、安装、首次启动、日常使用、排障、更新。
-- 内容与仓库脚本、`BUILD.md`、`specs/` 保持一致，避免文档和实际构建命令漂移。
-- 先中文，结构上预留英文翻译；不承诺首版全量双语。
+- 会话与消息
+- 工具与权限
+- Agent Teams
+- MCP
+- 语义引擎
+- LAN / Tailscale 访问
+- CLI / TUI / Desktop / Web GUI / Server
+- 备份、迁移、升级与回滚
 
-## 3. 目录草案
+每页不只写“怎么用”，同时写清：相关配置在哪、常见异常怎么判断和恢复、涉及哪些实现入口、改完怎么验证。
 
-```text
-packages/docs/
-├── astro.config.mjs
-├── package.json
-├── src/
-│   ├── assets/
-│   ├── components/
-│   │   ├── Header.astro
-│   │   ├── Footer.astro
-│   │   └── PageFrame.astro
-│   ├── content/
-│   │   └── docs/
-│   │       ├── index.mdx
-│   │       ├── start/
-│   │       │   ├── prerequisites.mdx
-│   │       │   ├── source-build.mdx
-│   │       │   ├── first-run.mdx
-│   │       │   └── configuration.mdx
-│   │       ├── build/
-│   │       │   ├── overview.mdx
-│   │       │   ├── local.mdx
-│   │       │   ├── backend-frontend-desk.mdx
-│   │       │   ├── server.mdx
-│   │       │   ├── desktop.mdx
-│   │       │   └── semantic.mdx
-│   │       ├── usage/
-│   │       │   ├── cli.mdx
-│   │       │   ├── tui.mdx
-│   │       │   ├── web.mdx
-│   │       │   ├── desktop.mdx
-│   │       │   ├── sessions.mdx
-│   │       │   ├── providers-models.mdx
-│   │       │   ├── tools-permissions.mdx
-│   │       │   ├── agent-teams.mdx
-│   │       │   ├── mcp.mdx
-│   │       │   └── semantic-engine.mdx
-│   │       ├── operations/
-│   │       │   ├── install-linux.mdx
-│   │       │   ├── install-windows.mdx
-│   │       │   ├── headless-server.mdx
-│   │       │   ├── lan-tailscale.mdx
-│   │       │   ├── autostart.mdx
-│   │       │   ├── backup.mdx
-│   │       │   ├── upgrade-rollback.mdx
-│   │       │   └── security.mdx
-│   │       ├── reference/
-│   │       │   ├── configuration.mdx
-│   │       │   ├── keybinds.mdx
-│   │       │   ├── environment.mdx
-│   │       │   ├── build-markers.mdx
-│   │       │   └── independent-maintenance.mdx
-│   │       └── troubleshooting.mdx
-│   └── styles/
-└── public/
-```
+### 构建与发布
 
-首版侧边栏建议：
+- 源码地图与模块边界
+- 构建矩阵：`build:local`、`build:server`、backend/frontend/desk、桌面打包与安装包
+- Model catalog 快照管线与 provider 策略
+- 独立维护策略与上游同步边界
+- 认证、LAN、Tailscale 与安全模型
+- 语义引擎 / IDE 集成约束
+- 测试、typecheck、V1 边界检查与 `BUILD.md`
+- 品牌资源与文档站维护
 
-1. 开始使用：环境准备、源码构建、首次启动、基础配置
-2. 构建与打包：构建总览、`build:local`、backend/frontend/desk 拆分、独立 server、desktop、语义引擎
-3. 使用手册：CLI、TUI、Web GUI、Desktop、会话、Provider/Model、工具与权限、Agent Teams、MCP、语义引擎
-4. 运维：Linux/Windows 安装、无头 server、LAN/Tailscale、开机自启、备份、升级回滚、安全
-5. 参考：配置、快捷键、环境变量、构建标记、独立维护
-6. 故障排查
+### 故障排查与修复（核心章节）
 
-## 4. 内容来源映射
+按症状组织，不按内部模块组织。建议覆盖：
 
-- 构建与打包：根 `README.md` 的“快速开始（源码运行）”、`package.json` scripts、`script/build-*.ts`、`BUILD.md`、`specs/build-markers.md`。
-- 独立维护与更新：`specs/independent-maintenance.md`、`README.md`。
-- Agent Teams：`specs/agent-teams*.md`、`README.md` 对应章节。
-- LAN / Tailscale / laptop bridge：`specs/lan-access.md`、`specs/laptop-bridge.md`。
-- 语义引擎：`semantic-server/README.md`、`LLM-IDE-SPEC/`。
-- 通用使用说明：`packages/web/src/content/docs` 作为素材，但必须改写安装、版本、部署和本地构建相关内容。
-- 配置项：`packages/opencode/script/schema.ts` 产物或现有 config 文档；后续应自动生成配置参考，避免手写漂移。
+- 安装 / 首次启动失败
+- 构建 / 打包失败
+- Provider / Model 不出现或调用失败
+- 会话卡住、工具循环、权限等待
+- UI 空白、桌面端异常、默认浏览器打开问题
+- Server / LAN / Tailscale 连接与认证失败
+- 语义引擎索引失败或 IDE 发现失败
+- 数据损坏、升级失败、回滚与恢复
 
-## 5. MVP 顺序
+每篇故障文档固定包含：
 
-1. 搭 `packages/docs` 骨架：Starlight、静态输出、中文侧边栏、首页。
-2. 写“能跑起来”的路径：环境准备 → 源码构建 → 首次启动 → 选择 provider/model。
-3. 写构建矩阵：`build:local`、`build:backend/frontend/desk`、`build:server`、`deploy:headless`、desktop 安装包。
-4. 写日常使用：CLI、Web、Desktop、会话、工具权限。
-5. 写本仓库特色：Agent Teams、MCP、语义引擎、LAN/Tailscale。
-6. 写运维与排障：安装、无头、自启、备份、升级、安全。
-7. 最后补参考页和英文翻译。
+1. 现象：实际看到什么
+2. 影响范围：哪些平台、版本、运行形态会遇到
+3. 先做什么：立即恢复或排除的步骤
+4. 还不行时收集什么：日志、配置、版本、构建标记
+5. 根因与修复：涉及的文件、脚本、约束
+6. 验证：运行什么命令、看到什么算修好
+7. 防回归：应补的测试、检查或文档
 
-## 6. 待定
+### 参考
 
-- `packages/docs` 的 base 路径用 `/docs`、`/manual` 还是根路径。
-- 首版是否只做中文，还是中英双栏同步。
-- 静态站点独立部署，还是后续由 OpenCode server 在 `/docs` 提供。
-- 是否复用 `packages/web` 的主题组件，还是使用 Starlight 默认主题。
-- 配置参考是否从 schema 自动生成，以及生成脚本放在哪个包。
+- 配置项、环境变量、CLI 命令
+- 文件、日志与缓存位置
+- 错误信息与事件说明
+- 已知 upstream 差异与独立维护改动
+
+## 4. 单视角写法示例
+
+| 主题 | 一篇文档从使用写到修复 |
+| --- | --- |
+| Provider / Model | 怎么添加 provider、选模型 → 密钥放在哪 → 不出现或调用失败怎么查 → catalog / 模型快照 / override 在哪改 → 怎么验证 |
+| 权限 | 为什么一直等确认、怎么调自动批准 → 卡住时怎么恢复 → permission ask / reply 链路与 server 端挂起逻辑 → 怎么验证 |
+| 语义引擎 | 怎么开启、支持哪些 IDE → 索引失败怎么判断 → IDE 发现边界、许可边界、索引服务约束 → 怎么验证 |
+| 桌面端 | 安装、启动、数据在哪 → 启动失败、白屏、默认浏览器异常怎么查 → 打包分层、sidecar、资源嵌入在哪改 → 重新构建验证 |
+| LAN / Tailscale | 怎么让另一台设备访问 → 连不上、认证失败怎么查 → 单用户 token 模型、TLS/Tailscale 约束、回退 UI → 怎么验证 |
+
+## 5. 旧站处理
+
+- `packages/web` 已整体删除，不恢复，也不在其中修补上游文案。
+- 旧站只作为历史参考；重写时按当前单视角重新整理内容，不沿用其侧边栏、Cloudflare/SST 部署和上游多语言目录。
+- 文档站建议使用独立包（如 `packages/docs`），优先静态站点，具体位置和部署方式在实现前确认。
+
+## 6. 实施顺序
+
+1. 写“先选对版本”分流页和站点定位页。
+2. 先打通一条完整主线：源码构建 → 首次启动 → Provider/Model → 常见故障自修。
+3. 写第一批故障排查：安装/启动、构建/打包、Provider/Model、UI/桌面。
+4. 日常使用各页补齐配置、异常与修复、实现入口。
+5. 补构建发布、参考页、配置自动生成和英文翻译。
+
+## 7. 待定
+
+- 文档站包名与路径（建议 `packages/docs`）。
+- 站点 base 路径与部署方式（静态独立部署或由 server 提供）。
+- 首版是否只做中文，后续再补英文。
+- 配置参考是否从 schema 自动生成。
