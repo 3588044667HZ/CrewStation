@@ -178,3 +178,4 @@
 | 2026-12-05 10:50 | 261205-1050-ef9d9e6-dirty | ef9d9e6 | 未提交改动 | 261205-1050-ef9d9e6-dirty | 261205-1050-ef9d9e6-dirty |
 | 2026-12-06 13:08 | 261206-1308-f5fef39-dirty | f5fef39 | feat: finalize standalone CrewStation configuration and policies | 261206-1308-f5fef39-dirty | 261206-1308-f5fef39-dirty |
 | 2026-12-14 13:07 | 261214-1307-4f8b98b-dirty | 4f8b98b | feat(settings): add global status panel and Boost runtime limit overrides; docs: add human source review maps | 261214-1307-4f8b98b-dirty | 261214-1307-4f8b98b-dirty |
+| 2026-12-15 15:40 | 261215-1540-9024f77-dirty | 9024f77 | feat(build): add declarative model snapshot pipeline; feat(settings): add status panel and boost runtime limits | 261215-1540-9024f77-dirty | 261215-1540-9024f77-dirty |
