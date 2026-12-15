@@ -3,11 +3,6 @@
   "version": "1.18.32",
   "type": "module",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/3588044667HZ/opencode-modify.git",
-    "directory": "packages/ui"
-  },
   "publishConfig": {
     "access": "public"
   },

@@ -21,13 +21,13 @@ import { escapeHtml } from "@/util/html"
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
 const EXTERNAL_SKILL_PATTERN = "skills/**/SKILL.md"
-const OPENCODE_SKILL_PATTERN = "{skill,skills}/**/SKILL.md"
+const CREWSTATION_SKILL_PATTERN = "{skill,skills}/**/SKILL.md"
 const SKILL_PATTERN = "**/SKILL.md"
 
-// Built-in skill that ships with opencode. The model's intuition for what an
-// opencode.json should look like is often wrong, and opencode hard-fails on
-// invalid config, so users hit cryptic startup errors. Loading this skill
-// when the model is asked to touch opencode's own config files gives it the
+// Built-in skill that ships with CrewStation. The model's intuition for what
+// crewstation.json should look like is often wrong, and CrewStation hard-fails
+// on invalid config, so users hit cryptic startup errors. Loading this skill
+// when the model is asked to touch CrewStation's own config files gives it the
 // actual schemas instead of guesses.
 const CUSTOMIZE_CREWSTATION_SKILL_NAME = "customize-crewstation"
 const CUSTOMIZE_CREWSTATION_SKILL_DESCRIPTION =
@@ -204,7 +204,7 @@ const discoverSkills = Effect.fnUntraced(function* (
 
   const configDirs = yield* config.directories()
   for (const dir of configDirs) {
-    yield* scan(state, dir, OPENCODE_SKILL_PATTERN)
+    yield* scan(state, dir, CREWSTATION_SKILL_PATTERN)
   }
 
   const cfg = yield* config.get()

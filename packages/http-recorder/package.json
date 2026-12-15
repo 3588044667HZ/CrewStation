@@ -5,13 +5,6 @@
   "description": "Record and replay Effect HTTP client traffic with deterministic cassettes",
   "type": "module",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/3588044667HZ/opencode-modify.git",
-    "directory": "packages/http-recorder"
-  },
-  "homepage": "https://github.com/3588044667HZ/opencode-modify/tree/dev/packages/http-recorder",
-  "bugs": "https://github.com/3588044667HZ/opencode-modify/issues",
   "keywords": [
     "effect",
     "http",

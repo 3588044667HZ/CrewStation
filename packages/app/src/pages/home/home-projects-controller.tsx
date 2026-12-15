@@ -120,7 +120,6 @@ export function createHomeProjectsController(home: HomeController) {
     },
     utility: {
       settings: openSettings,
-      help: () => platform.openExternal("https://github.com/3588044667HZ/opencode-modify/issues"),
     },
   }
 }

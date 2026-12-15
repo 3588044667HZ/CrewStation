@@ -365,7 +365,7 @@ jobs:
           persist-credentials: false
 
       - name: Run opencode
-        uses: 3588044667HZ/opencode-modify/github@latest${envStr}
+        uses: 3588044667HZ/CrewStation/github@latest${envStr}
         with:
           model: ${provider}/${model}`,
         )
