@@ -20,3 +20,8 @@ Usage notes:
 10. `autonomy` lists external directories (absolute paths) a member may access without prompting. High-risk paths (filesystem roots, home, secret stores) are rejected and require human approval, and a path that conflicts with a deny rule fails before any member starts.
 11. Interrupting or aborting a dispatch does not stop its members; they keep running detached. Use the team tool (`op: "stop"`) to stop them explicitly, including when a member stalls or waits on a permission.
 12. For a large image, dispatch a subagent to inspect the file at its absolute path and return concise prose. Do not require structured output. Keep the member's `task_id` for follow-up questions. Treat the member as disposable: if its context fills or it loses the image, stop it and dispatch a fresh member.
+
+Curated memory (experimental):
+- A member's optional `memory` selectors copy exact, unique quotes from your own visible transcript into source-tagged external context; it is not the member's own experience.
+- Quote boundaries must match uniquely in your visible transcript; ambiguity fails.
+- Prefer user/assistant text. Tool results and reasoning can be included via `include` but usually add noise; avoid them unless necessary.

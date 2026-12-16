@@ -5,10 +5,12 @@ import { Permission } from "@/permission"
 import { Session } from "@/session/session"
 import { SessionRunState } from "@/session/run-state"
 import { SessionStatus } from "@/session/status"
+import { TeamTask } from "@/session/team-task"
 import { SessionID } from "../session/schema"
 import { PermissionV1 } from "@crewstation/core/v1/permission"
 import { SessionV1 } from "@crewstation/core/v1/session"
 import { Effect, Schema } from "effect"
+import { TeamExperiment } from "../session/team-experiment"
 
 const id = "team"
 const MAX_MEMBERS = 32
@@ -17,11 +19,11 @@ const MAX_LAST_TEXT = 500
 const TRUNCATED = "\n<!-- truncated -->"
 
 export const Parameters = Schema.Struct({
-  op: Schema.Literals(["status", "stop"]).annotate({
-    description: '"status" lists members; "stop" cancels members',
+  op: Schema.Literals(["status", "stop", "archive", "restore"]).annotate({
+    description: '"status" lists active members; "stop" cancels members; "archive" hides an idle member; "restore" makes an archived member active again',
   }),
   session_id: Schema.optional(Schema.String).annotate({
-    description: "op=stop: the member session to stop. op=status: the descendant to add a detail block for",
+    description: "op=stop/archive/restore: the member session. op=status: the descendant to add a detail block for",
   }),
   all: Schema.optional(Schema.Boolean).annotate({
     description: "op=stop: stop every descendant of this session",
@@ -36,6 +38,7 @@ export const TeamTool = Tool.define(
     const permissions = yield* Permission.Service
     const background = yield* BackgroundJob.Service
     const runState = yield* SessionRunState.Service
+    const teamTasks = yield* TeamTask.Service
 
     const getSession = (sessionID: SessionID) =>
       sessions.get(sessionID).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
@@ -139,7 +142,7 @@ export const TeamTool = Tool.define(
         if (!detail) return yield* Effect.fail(new Error(`Unknown session: ${params.session_id}`))
       }
 
-      const children = yield* sessions.children(ctx.sessionID)
+      const children = (yield* sessions.children(ctx.sessionID)).filter((child) => child.time.archived === undefined)
       const listed = children.slice(0, MAX_MEMBERS)
       const omitted = children.length - listed.length
       const pending = yield* permissions.list()
@@ -204,12 +207,81 @@ export const TeamTool = Tool.define(
       return renderStop([yield* stopOne(target)])
     })
 
+    const targetOp = Effect.fn("TeamTool.target")(function* (
+      params: Schema.Schema.Type<typeof Parameters>,
+      ctx: Tool.Context,
+    ) {
+      if (!params.session_id) return yield* Effect.fail(new Error(`team ${params.op} requires session_id`))
+      if (!ctx.extra?.bypassAgentCheck) {
+        yield* ctx.ask({
+          permission: "team",
+          patterns: [params.session_id],
+          always: ["*"],
+          metadata: { op: params.op },
+        })
+      }
+      const target = SessionID.make(params.session_id)
+      if (!(yield* isDescendant(params.session_id, ctx.sessionID)))
+        return yield* Effect.fail(new Error(`team ${params.op} session_id must be a descendant of this session`))
+      const member = yield* getSession(target)
+      if (!member) return yield* Effect.fail(new Error(`Unknown session: ${params.session_id}`))
+
+      if (params.op === "archive") {
+        if (member.time.archived !== undefined)
+          return yield* Effect.fail(new Error(`Session already archived: ${params.session_id}`))
+        const job = yield* background.get(target)
+        const owners = [
+          ...new Set(
+            [target, stripSubagentSuffix(member.title), job?.title, subagentName(member)].filter(
+              (value): value is string => typeof value === "string" && value.trim().length > 0,
+            ),
+          ),
+        ]
+        const unfinished = yield* teamTasks.unfinishedOwnedBy({ sessionID: ctx.sessionID, owners })
+        if (unfinished.length > 0) {
+          const list = unfinished.map((task) => `${task.id}(${task.status})`).join(", ")
+          return yield* Effect.fail(
+            new Error(`Cannot archive ${params.session_id}: unfinished owned tasks remain: ${list}`),
+          )
+        }
+        yield* stopOne(target)
+        yield* sessions.setArchived({ sessionID: target, time: Date.now() })
+        return {
+          title: `team archive ${target}`,
+          metadata: { sessionID: target, archived: true },
+          output: `<team_archive session_id="${target}" archived="true" />`,
+        }
+      }
+
+      if (member.time.archived === undefined)
+        return yield* Effect.fail(new Error(`Session is not archived: ${params.session_id}`))
+      const archivedAt = member.time.archived
+      yield* sessions.setArchived({ sessionID: target, time: undefined })
+      return {
+        title: `team restore ${target}`,
+        metadata: { sessionID: target, archived: false, archivedAt },
+        output: `<team_restore session_id="${target}" archived="false" gap_ms="${Math.max(0, Date.now() - archivedAt)}" />`,
+      }
+    })
+
     const run = Effect.fn("TeamTool.execute")(function* (
       params: Schema.Schema.Type<typeof Parameters>,
       ctx: Tool.Context,
     ) {
-      if (params.op === "status") return yield* statusOp(params, ctx)
-      return yield* stopOp(params, ctx)
+      const result =
+        params.op === "status"
+          ? yield* statusOp(params, ctx)
+          : params.op === "stop"
+            ? yield* stopOp(params, ctx)
+            : yield* targetOp(params, ctx)
+      yield* TeamExperiment.record({
+        type: "team.control",
+        parentSessionID: ctx.sessionID,
+        op: params.op,
+        ...(params.session_id === undefined ? {} : { targetSessionID: params.session_id }),
+        ...(params.all === undefined ? {} : { all: params.all }),
+      })
+      return result
     })
 
     return {
@@ -285,6 +357,14 @@ function duration(ms: number): string {
 
 function stripSubagentSuffix(title: string): string {
   return title.replace(/\s*\(@[^)]* subagent\)$/, "")
+}
+
+function subagentName(member: Session.Info): string | undefined {
+  const metadata = member.metadata
+  if (!metadata || typeof metadata !== "object" || !("subagent" in metadata)) return undefined
+  const subagent = metadata.subagent
+  if (!subagent || typeof subagent !== "object" || !("name" in subagent)) return undefined
+  return typeof subagent.name === "string" ? subagent.name : undefined
 }
 
 function quote(value: string): string {

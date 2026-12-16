@@ -153,6 +153,24 @@ export default {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`team_task\` (
+          \`root_session_id\` text NOT NULL,
+          \`id\` text NOT NULL,
+          \`subject\` text NOT NULL,
+          \`description\` text NOT NULL,
+          \`status\` text NOT NULL,
+          \`owner\` text,
+          \`blocked_by\` text DEFAULT '[]' NOT NULL,
+          \`evidence\` text,
+          \`version\` integer DEFAULT 1 NOT NULL,
+          \`author_session_id\` text,
+          \`author_agent\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`team_task_pk\` PRIMARY KEY(\`root_session_id\`,\`id\`)
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`message\` (
           \`id\` text PRIMARY KEY,
           \`session_id\` text NOT NULL,
@@ -270,6 +288,7 @@ export default {
         `CREATE UNIQUE INDEX \`permission_project_action_resource_idx\` ON \`permission\` (\`project_id\`,\`action\`,\`resource\`);`,
       )
       yield* tx.run(`CREATE INDEX \`idx_agent_message_to\` ON \`agent_message\` (\`to_session_id\`,\`time_created\`);`)
+      yield* tx.run(`CREATE INDEX \`idx_team_task_root\` ON \`team_task\` (\`root_session_id\`,\`time_created\`);`)
       yield* tx.run(
         `CREATE INDEX \`message_session_time_created_id_idx\` ON \`message\` (\`session_id\`,\`time_created\`,\`id\`);`,
       )

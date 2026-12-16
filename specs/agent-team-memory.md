@@ -1,6 +1,6 @@
 # Spec：Agent Team 记忆、锚点与生命周期决策记录
 
-- 状态：决策已冻结；实现按实验推进
+- 状态：决策已冻结；第一轮实验已开始（2026-12-15）
 - 日期：2026-12-15
 - 目的：固化 Agent Team 记忆理论讨论结果，避免实现/compact 后丢失上下文
 - 关联：`specs/agent-teams.md`、`specs/agent-teams-management.md`、`specs/subagent-context.md`
@@ -238,3 +238,63 @@
 - 成员间直接发送 output 的限制（现有 `agent_send` 通信保持不变；output 不是严格记忆；是否需要收窄待实验）
 - 归档成员恢复后的上下文重建具体形式
 - 被动状态指标具体增量
+
+---
+
+## 9. 第一轮实验实现（2026-12-15）
+
+已实现最小闭环：
+
+### 9.1 内容原生锚点 + curated memory 注入
+
+- 文件：`packages/opencode/src/session/memory-view.ts`
+- selector：`{ fromText, toText?, include?: ["user"|"assistant"|"tool"|"reasoning"], label? }`
+- 默认 `include` 为 `["user","assistant"]`；tool/reasoning 可选但描述中明确建议尽量不用。
+- `fromText` / `toText` 对 parent 可见 transcript 做唯一匹配（空白规范化）；歧义、缺失、空引用、顺序错误均失败并要求加长引用。
+- 只搜索 parent 当前会话中非 synthetic 的已纳入类型 part；排除当前正在执行的 assistant message。
+- `toText` 省略时选 `fromText` 所在整个 part；解析结果冻结为 snapshot view。
+- 通过 `task.memory` 与 `dispatch.tasks[].memory` 传入；解析失败在创建子会话前中止。
+- 注入格式为 `<curated_memory source="parent_agent" snapshot="true">` + `<memory_view ...>`，明确声明为 parent 选择的 external task context，不是成员自己的经历/行为；随后才是任务 prompt。
+- tool metadata 记录 memory manifest（labels、selectors、chars/bytes、source message/part refs），不记录正文副本。
+
+### 9.2 自动粗评埋点
+
+- 文件：`packages/opencode/src/session/team-experiment.ts`
+- 日志文件：`<Global.Path.data>/team-experiment/events.jsonl`（本机即用户数据目录下）
+- 已记录事件：
+  - `user.message`（仅 root session 非 synthetic 用户消息）：`teamInstruction`、`urgency`、`chars`
+  - `team.task`：parent/root/member session、agent、memory views
+  - `team.dispatch`：parent/root、members、每成员 memoryViews
+  - `team.control`：`team` 工具 status/stop/archive/restore
+  - `team.board`：`team_task` 工具 create/update（含 status/version/owner）
+- 报告脚本：`packages/opencode/script/team-experiment-report.ts [events.jsonl]`
+  - 输出 per-root：`rounds`、`teamInstructions`、`teamInstructionsWithoutUrgency`、`missedDelegationCandidates`、`teamTasks`、`teamDispatches`、`memoryMembers`、`memoryViews`、`teamStatus`、`teamStops`、`taskBoardOps`、`taskBoardCompleted`、`teamArchives`、`teamRestores`
+  - `user_team_instruction` 本身不判失败；仅当非 urgency 的 team 指令出现且自上一轮 root 用户消息以来无 task/dispatch 动作时，记为 `missedDelegationCandidates`（粗评候选，仍需结合任务是否适合委派）。
+
+### 9.3 第二层：任务板与成员归档/restore
+
+- 任务板：
+  - 新增 `team_task` 工具，按 root session 共享，支持 `create` / `update` / `get` / `list`
+  - 表 `team_task`（迁移 `20261215233000_team_tasks` + `schema.gen.ts` 同步）；`TeamTask` 服务位于 `packages/opencode/src/session/team-task.ts`
+  - 字段：subject、description、status（pending/in_progress/completed）、owner、blockedBy、evidence、version；支持 `version` CAS
+  - 依赖必须存在、禁止自依赖和环；存在未完成 blockedBy 时禁止进入 in_progress/completed
+  - 根 session 删除时清理任务板；`team.board` 埋点计入报告
+- 成员归档 / restore：
+  - 复用 session `time.archived`；`team` 工具新增 `op: "archive" | "restore"`
+  - archive 前检查该成员名下未完成任务（按 session id / 名称 / job title 匹配 owner），存在则失败并要求先转交或释放
+  - archive 会停止运行中的成员并从默认 `team status` 隐藏，保留 session/记忆/transcript/任务记录
+  - restore 清除归档标记并输出归档间隔；`team status` 重新显示
+  - 顺带修复 `SessionProjector`：`time.archived` 清除时写入 `null`，避免 restore 后仍保持归档
+
+### 9.4 尚未实现
+
+- 成员间横向 output 限制、artifact 作者独占的正式 artifact 服务
+- 结构化 blocker/progress、心跳修复等被动控制面增强
+
+### 9.5 验证
+
+- `packages/opencode`: `bun run typecheck`
+- 新增测试：`test/session/memory-view.test.ts`、`test/session/team-experiment.test.ts`、`test/session/team-task.test.ts`
+- 集成测试：`test/tool/task.test.ts`、`test/tool/dispatch.test.ts`（curated memory 注入、歧义失败不创建子会话、埋点日志、members metadata）
+- 团队工具测试：`test/tool/team.test.ts`（archive 阻塞/隐藏/restore、`team_task` 工具 create/update/list/get）
+- task JSON schema snapshot 已更新；`read` schema snapshot 的既有 `confirm` 不一致不属于本实验修改

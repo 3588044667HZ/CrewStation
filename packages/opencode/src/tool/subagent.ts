@@ -17,6 +17,7 @@ export type SubagentMetadata = {
   description: string
   brief: string
   createdAt: number
+  name?: string
 }
 
 /**
@@ -24,12 +25,13 @@ export type SubagentMetadata = {
  * capped at 8,000 characters; the full prompt stays in message history so
  * compaction only needs this as an anchor, not as a replacement transcript.
  */
-export function buildSubagentMetadata(input: { description: string; brief: string; createdAt?: number }) {
+export function buildSubagentMetadata(input: { description: string; brief: string; createdAt?: number; name?: string }) {
   return {
     subagent: {
       description: input.description,
       brief: input.brief.slice(0, SUBAGENT_BRIEF_MAX_CHARS),
       createdAt: input.createdAt ?? Date.now(),
+      ...(input.name ? { name: input.name } : {}),
     } satisfies SubagentMetadata,
   }
 }
@@ -47,6 +49,7 @@ export function createSubagentSession(input: {
   subagent: Agent.Info
   description: string
   brief?: string
+  name?: string
   primaryTools?: readonly string[]
   existing?: Session.Info
   autonomy?: readonly string[]
@@ -98,6 +101,7 @@ export function createSubagentSession(input: {
       metadata: buildSubagentMetadata({
         description: input.description,
         brief: input.brief ?? "",
+        name: input.name,
       }),
       permission: [
         ...childPermission,

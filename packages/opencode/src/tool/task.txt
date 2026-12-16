@@ -20,3 +20,8 @@ Usage notes:
 8. `variant` sets the subagent's thinking intensity (e.g. low, medium, high, max). It must match one of the subagent's effective model variants; unknown values fail before the subagent starts. Omit it to inherit the current session's variant. Pass `"default"` to explicitly use the model's default intensity.
 9. `autonomy` lists external directories (absolute paths) the subagent may access without prompting. High-risk paths (filesystem roots, home, secret stores) are rejected and require human approval, and a path that conflicts with a deny rule fails before the subagent starts.
 10. For a large image, ask the subagent to inspect the image at its absolute path and return concise observations. Keep the `task_id` for follow-up questions; do not require structured output. If the subagent loses the image after compaction, start a fresh task.
+
+Curated memory (experimental):
+- Optional `memory` selectors copy exact, unique quotes from your own visible transcript into source-tagged external context for the child; it is not the child's own experience.
+- Quote boundaries must match uniquely in your visible transcript; ambiguity fails and asks for a longer quote.
+- Prefer user/assistant text. Tool results and reasoning can be included via `include` but usually add noise; avoid them unless necessary.

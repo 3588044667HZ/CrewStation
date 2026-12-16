@@ -28,6 +28,8 @@ import { ModelV2 } from "@crewstation/core/model"
 import { FSUtil } from "@crewstation/core/fs-util"
 import os from "os"
 import path from "path"
+import { readFile } from "node:fs/promises"
+import { TeamExperiment } from "../../src/session/team-experiment"
 
 afterEach(async () => {
   await disposeAllInstances()
@@ -1375,6 +1377,103 @@ describe("tool.task", () => {
 
       expect((yield* jobs.get(child.id))?.status).toBe("cancelled")
       expect((yield* jobs.get(grandchild.id))?.status).toBe("cancelled")
+    }),
+  )
+
+  it.instance("injects curated memory as source-tagged external context and logs the experiment event", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const userID = assistant.parentID
+      yield* sessions.updatePart({
+        id: PartID.ascending(),
+        sessionID: chat.id,
+        messageID: userID,
+        type: "text",
+        text: "Parent memory: keep the cache key stable. Assistant plan: validate with tests.",
+      })
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      let seen: SessionPrompt.PromptInput | undefined
+      const promptOps = stubOps({ text: "done", onPrompt: (input) => (seen = input) })
+      const result = yield* def.execute(
+        {
+          description: "memory child",
+          prompt: "child task",
+          subagent_type: "general",
+          memory: [{ fromText: "keep the cache key stable", toText: "validate with tests", label: "parent plan" }],
+        },
+        {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        },
+      )
+      const prompt = (seen?.parts ?? [])
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n")
+      expect(prompt).toContain('<curated_memory source="parent_agent" snapshot="true">')
+      expect(prompt).toContain("not your own experience or actions")
+      expect(prompt).toContain("keep the cache key stable")
+      expect(prompt).toContain("validate with tests")
+      expect(prompt).toContain("child task")
+      expect(result.metadata.memory).toEqual([
+        expect.objectContaining({ label: "parent plan", chars: expect.any(Number) }),
+      ])
+      const log = yield* Effect.promise(() => readFile(TeamExperiment.eventsFile(), "utf8"))
+      expect(log).toContain('"type":"team.task"')
+      expect(log).toContain('"label":"parent plan"')
+    }),
+  )
+
+  it.instance("rejects an ambiguous memory quote before creating a child session", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const userID = assistant.parentID
+      yield* sessions.updatePart({
+        id: PartID.ascending(),
+        sessionID: chat.id,
+        messageID: userID,
+        type: "text",
+        text: "repeat me in the user message",
+      })
+      yield* sessions.updatePart({
+        id: PartID.ascending(),
+        sessionID: chat.id,
+        messageID: userID,
+        type: "text",
+        text: "repeat me in the assistant message",
+      })
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const exit = yield* def
+        .execute(
+          {
+            description: "bad memory",
+            prompt: "child task",
+            subagent_type: "general",
+            memory: [{ fromText: "repeat me" }],
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps: stubOps() },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(exit)).toBe(true)
+      expect(yield* sessions.children(chat.id)).toHaveLength(0)
     }),
   )
 })

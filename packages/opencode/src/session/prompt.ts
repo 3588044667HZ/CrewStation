@@ -61,6 +61,7 @@ import { Mailbox } from "./mailbox"
 import { SessionLedger } from "./ledger"
 import { SessionTools } from "./tools"
 import { LLMEvent } from "@crewstation/llm"
+import { TeamExperiment } from "./team-experiment"
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -1066,6 +1067,13 @@ const layer = Layer.effect(
       const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
       yield* revert.cleanup(session)
       const message = yield* createUserMessage(input)
+      if (!session.parentID) {
+        const text = message.parts
+          .filter((part): part is SessionV1.TextPart => part.type === "text" && !part.synthetic)
+          .map((part) => part.text)
+          .join(" ")
+        yield* TeamExperiment.recordUserMessage({ sessionID: session.id, text })
+      }
       yield* sessions.touch(input.sessionID)
       return { session, message }
     })

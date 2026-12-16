@@ -35,6 +35,8 @@ import { SessionTable } from "@crewstation/core/session/sql"
 import { eq } from "drizzle-orm"
 import os from "os"
 import path from "path"
+import { readFile } from "node:fs/promises"
+import { TeamExperiment } from "../../src/session/team-experiment"
 
 afterEach(async () => {
   await disposeAllInstances()
@@ -1454,6 +1456,71 @@ describe("tool.dispatch", () => {
       const count = watchdogInjections(calls, "stalled").length
       yield* Effect.sleep("300 millis")
       expect(watchdogInjections(calls, "stalled")).toHaveLength(count)
+    }),
+  )
+
+  it.instance("injects curated memory only into selected members and logs team.dispatch", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const userID = assistant.parentID
+      yield* sessions.updatePart({
+        id: PartID.ascending(),
+        sessionID: chat.id,
+        messageID: userID,
+        type: "text",
+        text: "Parent memory: keep the cache key stable. Assistant plan: validate with tests.",
+      })
+      const tool = yield* DispatchTool
+      const def = yield* tool.init()
+      const prompts = new Map<string, string>()
+      const promptOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        enqueue: () => Effect.void,
+        prompt: (input) =>
+          Effect.sync(() => {
+            prompts.set(
+              input.sessionID,
+              input.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+            )
+            return reply(input, "done")
+          }),
+      }
+      const result = yield* def.execute(
+        {
+          tasks: [
+            {
+              agent: "general",
+              description: "with memory",
+              prompt: "first child task",
+              memory: [
+                { fromText: "keep the cache key stable", toText: "validate with tests", label: "parent plan" },
+              ],
+            },
+            { agent: "general", description: "without memory", prompt: "second child task" },
+          ],
+        },
+        context({ chat, assistant, promptOps }),
+      )
+      const kids = yield* sessions.children(chat.id)
+      expect(kids).toHaveLength(2)
+      const firstPrompt = prompts.get(kids[0]!.id) ?? ""
+      const secondPrompt = prompts.get(kids[1]!.id) ?? ""
+      expect(firstPrompt).toContain('<curated_memory source="parent_agent" snapshot="true">')
+      expect(firstPrompt).toContain("not your own experience or actions")
+      expect(firstPrompt).toContain("keep the cache key stable")
+      expect(firstPrompt).toContain("validate with tests")
+      expect(firstPrompt).toContain("first child task")
+      expect(secondPrompt).not.toContain("curated_memory")
+      expect(secondPrompt).toContain("second child task")
+      expect(result.metadata.members[0]?.memory).toEqual([
+        expect.objectContaining({ label: "parent plan", chars: expect.any(Number) }),
+      ])
+      expect(result.metadata.members[1]?.memory).toBeUndefined()
+      const log = yield* Effect.promise(() => readFile(TeamExperiment.eventsFile(), "utf8"))
+      expect(log).toContain('"type":"team.dispatch"')
+      expect(log).toContain('"label":"parent plan"')
     }),
   )
 })

@@ -16,6 +16,8 @@ import { Effect, Exit, Schema, Scope } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Database } from "@crewstation/core/database/database"
+import { MemoryView } from "../session/memory-view"
+import { TeamExperiment } from "../session/team-experiment"
 
 export interface TaskPromptOps {
   cancel(sessionID: SessionID): Effect.Effect<void>
@@ -59,6 +61,10 @@ const BaseParameterFields = {
   autonomy: Schema.optional(Schema.Array(Schema.String)).annotate({
     description:
       "External directories (absolute paths) this subagent may access without prompting. High-risk paths are rejected and require human approval; a path that conflicts with a deny rule is rejected before the subagent starts",
+  }),
+  memory: Schema.optional(MemoryView.Selectors).annotate({
+    description:
+      'Select exact, unique quote ranges from your own visible transcript to pass as source-tagged external context to the child. Default includes user/assistant text; tool results and reasoning are selectable via "include" but usually add noise and should be avoided.',
   }),
 }
 
@@ -120,6 +126,7 @@ export const TaskTool = Tool.define(
         depth++
         current = yield* sessions.get(current.parentID)
       }
+      const rootSessionID = current.id
       if (depth >= (cfg.subagent_depth ?? 1)) {
         return yield* Effect.fail(
           new Error(
@@ -178,6 +185,19 @@ export const TaskTool = Tool.define(
       const session = params.task_id
         ? yield* sessions.get(SessionID.make(params.task_id)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
+      const resolvedMemory = params.memory?.length
+        ? MemoryView.resolve({
+            sessionID: ctx.sessionID,
+            messages: yield* sessions.messages({ sessionID: ctx.sessionID }),
+            selectors: params.memory,
+            excludeMessageID: ctx.messageID,
+          })
+        : ({ ok: true, views: [] } as const)
+      if (!resolvedMemory.ok) return yield* Effect.fail(new Error(resolvedMemory.error))
+      const memoryManifest = MemoryView.manifest(resolvedMemory.views)
+      const memoryBlock = resolvedMemory.views.length
+        ? MemoryView.render({ sessionID: ctx.sessionID, views: resolvedMemory.views })
+        : undefined
       const nextSession = yield* createSubagentSession({
         sessions,
         parent,
@@ -196,6 +216,7 @@ export const TaskTool = Tool.define(
         ...(variant === undefined ? {} : { variant }),
         ...(params.autonomy?.length ? { autonomy: params.autonomy } : {}),
         ...(runInBackground ? { background: true } : {}),
+        ...(memoryManifest.length ? { memory: memoryManifest } : {}),
       }
 
       yield* ctx.metadata({
@@ -205,9 +226,18 @@ export const TaskTool = Tool.define(
 
       const ops = ctx.extra?.promptOps as TaskPromptOps
       if (!ops) return yield* Effect.fail(new Error("TaskTool requires promptOps in ctx.extra"))
+      yield* TeamExperiment.record({
+        type: "team.task",
+        parentSessionID: ctx.sessionID,
+        rootSessionID,
+        memberSessionID: nextSession.id,
+        agent: next.name,
+        memoryViews: memoryManifest.length,
+        ...(memoryManifest.length ? { memory: memoryManifest } : {}),
+      })
 
       const runTask = Effect.fn("TaskTool.runTask")(function* () {
-        const parts = yield* ops.resolvePromptParts(params.prompt)
+        const parts = yield* ops.resolvePromptParts(memoryBlock ? `${memoryBlock}\n\n${params.prompt}` : params.prompt)
         const result = yield* ops.prompt({
           messageID: MessageID.ascending(),
           sessionID: nextSession.id,

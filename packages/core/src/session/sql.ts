@@ -205,6 +205,28 @@ export const BlackboardTable = sqliteTable(
   (table) => [primaryKey({ columns: [table.root_session_id, table.key] })],
 )
 
+export const TeamTaskTable = sqliteTable(
+  "team_task",
+  {
+    root_session_id: text().$type<SessionSchema.ID>().notNull(),
+    id: text().notNull(),
+    subject: text().notNull(),
+    description: text().notNull(),
+    status: text().notNull(),
+    owner: text(),
+    blocked_by: text({ mode: "json" }).$type<string[]>().notNull(),
+    evidence: text(),
+    version: integer().notNull(),
+    author_session_id: text().$type<SessionSchema.ID>(),
+    author_agent: text(),
+    ...Timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.root_session_id, table.id] }),
+    index("idx_team_task_root").on(table.root_session_id, table.time_created),
+  ],
+)
+
 export const SessionContextEpochTable = sqliteTable("session_context_epoch", {
   session_id: text()
     .$type<SessionSchema.ID>()

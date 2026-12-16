@@ -320,6 +320,43 @@ exports[`tool parameters JSON Schema (wire shape) task 1`] = `
       "description": "A short (3-5 words) description of the task",
       "type": "string",
     },
+    "memory": {
+      "description": "Select exact, unique quote ranges from your own visible transcript to pass as source-tagged external context to the child. Default includes user/assistant text; tool results and reasoning are selectable via \"include\" but usually add noise and should be avoided.",
+      "items": {
+        "properties": {
+          "fromText": {
+            "description": "Exact unique text already visible in the parent transcript. Whitespace runs are normalized; ambiguity fails.",
+            "type": "string",
+          },
+          "include": {
+            "description": "Part kinds to search and include. Default [\"user\",\"assistant\"]. \"tool\" and \"reasoning\" are selectable but usually noisy; use sparingly.",
+            "items": {
+              "enum": [
+                "user",
+                "assistant",
+                "tool",
+                "reasoning",
+              ],
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "label": {
+            "description": "Human-readable label for this memory view.",
+            "type": "string",
+          },
+          "toText": {
+            "description": "Optional exact unique end text appearing after fromText. Omit to select the whole message part containing fromText.",
+            "type": "string",
+          },
+        },
+        "required": [
+          "fromText",
+        ],
+        "type": "object",
+      },
+      "type": "array",
+    },
     "prompt": {
       "description": "The task for the agent to perform",
       "type": "string",

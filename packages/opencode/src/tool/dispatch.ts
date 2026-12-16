@@ -19,6 +19,8 @@ import { Database } from "@crewstation/core/database/database"
 import { SessionEvent } from "@crewstation/schema/session-event"
 import { SessionV1 } from "@crewstation/core/v1/session"
 import { PermissionV1 } from "@crewstation/core/v1/permission"
+import { MemoryView } from "../session/memory-view"
+import { TeamExperiment } from "../session/team-experiment"
 
 const id = "dispatch"
 const MAX_MEMBERS = 16
@@ -55,6 +57,10 @@ const Member = Schema.Struct({
   autonomy: Schema.optional(Schema.Array(Schema.String)).annotate({
     description:
       "External directories (absolute paths) this member may access without prompting. High-risk paths are rejected and require human approval; a path that conflicts with a deny rule is rejected before any member starts",
+  }),
+  memory: Schema.optional(MemoryView.Selectors).annotate({
+    description:
+      'Select exact, unique quote ranges from your own visible transcript to pass to this member as source-tagged external context. Default includes user/assistant text; tool results and reasoning are selectable via "include" but usually add noise and should be avoided.',
   }),
 })
 
@@ -98,6 +104,7 @@ type ResolvedMember = {
   task_id?: string
   variant?: string
   autonomy?: readonly string[]
+  memory?: MemoryView.Selectors
 }
 
 type MemberRuntime = {
@@ -109,6 +116,7 @@ type MemberRuntime = {
   error?: string
   variant?: string
   autonomy?: string[]
+  memory?: MemoryView.Manifest[]
   tokens?: number
   elapsedMs?: number
 }
@@ -163,6 +171,7 @@ export const DispatchTool = Tool.define(
         depth++
         current = yield* sessions.get(current.parentID)
       }
+      const rootSessionID = current.id
       if (depth >= (cfg.subagent_depth ?? 1)) {
         return yield* Effect.fail(
           new Error(
@@ -187,6 +196,22 @@ export const DispatchTool = Tool.define(
       if (msg.info.role !== "assistant") return yield* Effect.fail(new Error("Not an assistant message"))
       const messageModel = { modelID: msg.info.modelID, providerID: msg.info.providerID }
       const parentVariant = msg.info.variant
+
+      const memoryMessages = resolved.some((member) => member.memory?.length)
+        ? yield* sessions.messages({ sessionID: ctx.sessionID })
+        : []
+      const memoryByIndex = new Map<number, MemoryView.View[]>()
+      for (const [index, member] of resolved.entries()) {
+        if (!member.memory?.length) continue
+        const result = MemoryView.resolve({
+          sessionID: ctx.sessionID,
+          messages: memoryMessages,
+          selectors: member.memory,
+          excludeMessageID: ctx.messageID,
+        })
+        if (!result.ok) return yield* Effect.fail(new Error(result.error))
+        memoryByIndex.set(index, result.views)
+      }
 
       const members: { input: ResolvedMember; info: Agent.Info; session: Session.Info }[] = []
       for (const member of resolved) {
@@ -225,6 +250,7 @@ export const DispatchTool = Tool.define(
           subagent: info,
           description: member.description,
           brief: member.prompt,
+          name: member.name,
           primaryTools: cfg.experimental?.primary_tools,
           existing,
           autonomy,
@@ -236,15 +262,19 @@ export const DispatchTool = Tool.define(
       if (!ops) return yield* Effect.fail(new Error("DispatchTool requires promptOps in ctx.extra"))
 
       const runtime = yield* Ref.make<MemberRuntime[]>(
-        members.map((member) => ({
-          sessionID: member.session.id,
-          agent: member.info.name,
-          name: member.input.name,
-          state: "running" as const,
-          text: "",
-          ...(member.input.variant === undefined ? {} : { variant: member.input.variant }),
-          ...(member.input.autonomy?.length ? { autonomy: [...member.input.autonomy] } : {}),
-        })),
+        members.map((member, index) => {
+          const memory = MemoryView.manifest(memoryByIndex.get(index) ?? [])
+          return {
+            sessionID: member.session.id,
+            agent: member.info.name,
+            name: member.input.name,
+            state: "running" as const,
+            text: "",
+            ...(member.input.variant === undefined ? {} : { variant: member.input.variant }),
+            ...(member.input.autonomy?.length ? { autonomy: [...member.input.autonomy] } : {}),
+            ...(memory.length ? { memory } : {}),
+          }
+        }),
       )
       const spent = yield* Ref.make(0)
       const budgetHit = yield* Ref.make(false)
@@ -272,6 +302,7 @@ export const DispatchTool = Tool.define(
               state: state.state,
               ...(state.variant === undefined ? {} : { variant: state.variant }),
               ...(state.autonomy === undefined ? {} : { autonomy: state.autonomy }),
+              ...(state.memory === undefined ? {} : { memory: state.memory }),
               ...(state.tokens === undefined ? {} : { tokens: state.tokens }),
               ...(state.elapsedMs === undefined ? {} : { elapsedMs: state.elapsedMs }),
             })),
@@ -280,6 +311,23 @@ export const DispatchTool = Tool.define(
       })
 
       yield* writeMetadata()
+      yield* TeamExperiment.record({
+        type: "team.dispatch",
+        parentSessionID: ctx.sessionID,
+        rootSessionID,
+        team: teamName,
+        mode,
+        members: members.map((member, index) => {
+          const memory = MemoryView.manifest(memoryByIndex.get(index) ?? [])
+          return {
+            sessionID: member.session.id,
+            agent: member.info.name,
+            name: member.input.name,
+            memoryViews: memory.length,
+            ...(memory.length ? { memory } : {}),
+          }
+        }),
+      })
       const startedAt = yield* DateTime.now
       yield* events.publish(SessionEvent.Team.Started, {
         timestamp: startedAt,
@@ -296,9 +344,12 @@ export const DispatchTool = Tool.define(
       const runMember = Effect.fn("DispatchTool.runMember")(function* (index: number) {
         const entry = members[index]!
         const model = entry.info.model ?? messageModel
-        const parts = yield* ops.resolvePromptParts(
-          renderMemberPrompt({ role: entry.input.role, prompt: entry.input.prompt }),
-        )
+        const memoryViews = memoryByIndex.get(index) ?? []
+        const memoryBlock = memoryViews.length
+          ? MemoryView.render({ sessionID: ctx.sessionID, views: memoryViews })
+          : undefined
+        const prompt = renderMemberPrompt({ role: entry.input.role, prompt: entry.input.prompt })
+        const parts = yield* ops.resolvePromptParts(memoryBlock ? `${memoryBlock}\n\n${prompt}` : prompt)
         const result = yield* ops.prompt({
           messageID: MessageID.ascending(),
           sessionID: entry.session.id,
@@ -739,6 +790,7 @@ function normaliseMember(task: MemberInput): ResolvedMember {
     ...(task.task_id === undefined ? {} : { task_id: task.task_id }),
     ...(task.variant === undefined ? {} : { variant: task.variant }),
     ...(task.autonomy === undefined ? {} : { autonomy: task.autonomy }),
+    ...(task.memory === undefined ? {} : { memory: task.memory }),
   }
 }
 

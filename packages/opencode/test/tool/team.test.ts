@@ -21,6 +21,8 @@ import { Provider } from "@/provider/provider"
 
 import { DispatchTool } from "../../src/tool/dispatch"
 import { TeamTool } from "../../src/tool/team"
+import { TeamTaskTool } from "../../src/tool/team_task"
+import { TeamTask } from "../../src/session/team-task"
 import type { TaskPromptOps } from "../../src/tool/task"
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
@@ -52,6 +54,7 @@ const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
       SessionRunState.node,
       SessionStatus.node,
       Mailbox.node,
+      TeamTask.node,
       Permission.node,
       Truncate.node,
       ToolRegistry.node,
@@ -447,6 +450,66 @@ describe("tool.team", () => {
         .execute({ op: "stop", session_id: "ses_x", all: true }, context({ chat, assistant }))
         .pipe(Effect.exit)
       expect(Exit.isFailure(both)).toBe(true)
+    }),
+  )
+
+  it.instance("archive blocks on unfinished owned tasks, hides the member, and restore reactivates it", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const teamTasks = yield* TeamTask.Service
+      const { chat, assistant } = yield* seed()
+      const dispatch = yield* DispatchTool
+      const dispatchDef = yield* dispatch.init()
+      yield* dispatchDef.execute({ tasks }, context({ chat, assistant }))
+
+      const target = (yield* sessions.children(chat.id))[0]!
+      const tool = yield* TeamTool
+      const def = yield* tool.init()
+      const ctx = context({ chat, assistant })
+      const task = yield* teamTasks.create({ sessionID: chat.id, subject: "owned work", owner: target.id })
+
+      const blocked = yield* def.execute({ op: "archive", session_id: target.id }, ctx).pipe(Effect.exit)
+      expect(Exit.isFailure(blocked)).toBe(true)
+
+      yield* teamTasks.update({ sessionID: chat.id, taskID: task.id, status: "completed" })
+      const archived = yield* def.execute({ op: "archive", session_id: target.id }, ctx)
+      expect(archived.output).toContain(`session_id="${target.id}" archived="true"`)
+
+      const hidden = yield* def.execute({ op: "status" }, ctx)
+      expect(hidden.output).toContain('<team_status members="2"')
+      expect(hidden.output).not.toContain(target.id)
+
+      const restored = yield* def.execute({ op: "restore", session_id: target.id }, ctx)
+      expect(restored.output).toContain(`session_id="${target.id}" archived="false"`)
+      const visible = yield* def.execute({ op: "status" }, ctx)
+      expect(visible.output).toContain('<team_status members="3"')
+      expect(visible.output).toContain(target.id)
+    }),
+  )
+
+  it.instance("team_task tool creates, updates, and lists tasks", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TeamTaskTool
+      const def = yield* tool.init()
+      const ctx = context({ chat, assistant })
+
+      const created = yield* def.execute({ action: "create", subject: "board item", owner: "worker-a" }, ctx)
+      const id = created.output.match(/id="([^"]+)"/)?.[1]
+      expect(id).toBeDefined()
+      if (!id) throw new Error("missing task id")
+      expect(created.output).toContain('status="pending" version="1" owner="worker-a"')
+
+      const updated = yield* def.execute(
+        { action: "update", task_id: id, status: "in_progress", version: 1 },
+        ctx,
+      )
+      expect(updated.output).toContain('status="in_progress" version="2"')
+
+      const listed = yield* def.execute({ action: "list" }, ctx)
+      expect(listed.output).toContain('<team_tasks count="1">')
+      const fetched = yield* def.execute({ action: "get", task_id: id }, ctx)
+      expect(fetched.output).toContain("subject: board item")
     }),
   )
 })
