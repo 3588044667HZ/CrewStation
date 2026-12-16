@@ -1523,4 +1523,39 @@ describe("tool.dispatch", () => {
       expect(log).toContain('"label":"parent plan"')
     }),
   )
+
+  it.instance("rejects resuming an archived member session", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const member = yield* sessions.create({
+        parentID: chat.id,
+        title: "archived member (@general subagent)",
+        agent: "general",
+      })
+      yield* sessions.setArchived({ sessionID: member.id, time: Date.now() })
+      const tool = yield* DispatchTool
+      const def = yield* tool.init()
+      let prompted = 0
+      const promptOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        enqueue: () => Effect.void,
+        prompt: (input) => {
+          prompted++
+          return Effect.succeed(reply(input, "done"))
+        },
+      }
+      const exit = yield* def
+        .execute(
+          {
+            tasks: [{ agent: "general", description: "resume archived", prompt: "task", task_id: member.id }],
+          },
+          context({ chat, assistant, promptOps }),
+        )
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(exit)).toBe(true)
+      expect(prompted).toBe(0)
+    }),
+  )
 })

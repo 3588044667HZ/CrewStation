@@ -184,18 +184,18 @@ describe("tool.team", () => {
         id: PartID.ascending(),
         sessionID: target.id,
         messageID,
-        type: "step-finish",
-        reason: "stop",
-        cost: 0.01,
-        tokens: { input: 10, output: 20, reasoning: 0, cache: { read: 0, write: 0 } },
+        type: "text",
+        text: "working on it",
+        time: { start: createdAt, end: createdAt },
       })
       yield* sessions.updatePart({
         id: PartID.ascending(),
         sessionID: target.id,
         messageID,
-        type: "text",
-        text: "working on it",
-        time: { start: createdAt, end: createdAt },
+        type: "step-finish",
+        reason: "stop",
+        cost: 0.01,
+        tokens: { input: 10, output: 20, reasoning: 0, cache: { read: 5, write: 0 } },
       })
 
       const tool = yield* TeamTool
@@ -210,7 +210,45 @@ describe("tool.team", () => {
       expect(line).toContain("activity=text")
       expect(line).toMatch(/quiet=\d+[smh]/)
       expect(line).toContain("tokens=30")
+      expect(line).toContain("cache_tokens=5")
       expect(line).toMatch(/elapsed=\d+[smh]/)
+    }),
+  )
+
+  it.instance("status gives running members a starting heartbeat when no activity parts exist", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const jobs = yield* BackgroundJob.Service
+      const { chat, assistant } = yield* seed()
+      const dispatch = yield* DispatchTool
+      const dispatchDef = yield* dispatch.init()
+      const gatedOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        enqueue: () => Effect.void,
+        prompt: () => Effect.never,
+      }
+      yield* dispatchDef.execute(
+        { tasks: [tasks[0]!], mode: "background" },
+        { ...context({ chat, assistant }), extra: { promptOps: gatedOps } },
+      )
+      const target = (yield* sessions.children(chat.id))[0]!
+      yield* pollWithTimeout(
+        Effect.gen(function* () {
+          const job = yield* jobs.get(target.id)
+          return job?.status === "running" ? true : undefined
+        }),
+        "member job never started",
+      )
+
+      const tool = yield* TeamTool
+      const def = yield* tool.init()
+      const result = yield* def.execute({ op: "status" }, context({ chat, assistant }))
+      const line = result.output.split("\n").find((entry) => entry.startsWith(target.id))!
+      expect(line).toContain("state=running")
+      expect(line).toContain("activity=starting")
+      expect(line).toMatch(/quiet=\d+[smh]/)
+      yield* def.execute({ op: "stop", all: true }, context({ chat, assistant }))
     }),
   )
 

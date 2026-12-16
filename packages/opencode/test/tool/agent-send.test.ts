@@ -386,4 +386,27 @@ describe("tool.agent_send", () => {
       expect(unread[0].status).toBe("queued")
     }),
   )
+
+  it.instance("rejects peer messages when the sender or target is archived", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const tool = yield* AgentSendTool
+      const def = yield* tool.init()
+      const root = yield* sessions.create({ title: "root" })
+      const a = yield* sessions.create({ parentID: root.id, title: "a" })
+      const b = yield* sessions.create({ parentID: root.id, title: "b" })
+
+      yield* sessions.setArchived({ sessionID: b.id, time: Date.now() })
+      const targetArchived = yield* def
+        .execute({ to: b.id, message: "hello" }, context(a.id, stubOps()))
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(targetArchived)).toBe(true)
+
+      yield* sessions.setArchived({ sessionID: a.id, time: Date.now() })
+      const senderArchived = yield* def
+        .execute({ to: "root", message: "hello" }, context(a.id, stubOps()))
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(senderArchived)).toBe(true)
+    }),
+  )
 })

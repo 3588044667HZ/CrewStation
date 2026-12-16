@@ -244,6 +244,8 @@ export const DispatchTool = Tool.define(
           : undefined
         if (member.task_id && !existing)
           return yield* Effect.fail(new Error(`Unknown task_id: ${member.task_id} is not a known session`))
+        if (existing?.time.archived !== undefined)
+          return yield* Effect.fail(new Error(`Cannot resume archived member session: ${existing.id}`))
         const session = yield* createSubagentSession({
           sessions,
           parent,

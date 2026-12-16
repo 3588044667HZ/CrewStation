@@ -57,11 +57,15 @@ export const AgentSendTool = Tool.define(
         return yield* Effect.fail(new Error(`Message exceeds the ${maxBodyBytes} byte limit`))
 
       const sender = yield* sessions.get(ctx.sessionID)
+      if (sender.time.archived !== undefined)
+        return yield* Effect.fail(new Error("Archived sessions cannot send peer messages"))
       const senderRoot = yield* rootOf(ctx.sessionID)
 
       const target = yield* resolveTarget(params.to, { sender, senderRoot, sessions, rootOf })
       if (target.root.id !== senderRoot.id)
         return yield* Effect.fail(new Error("Peer target is outside this session tree"))
+      if (target.session.time.archived !== undefined)
+        return yield* Effect.fail(new Error(`Peer target is archived: ${target.session.id}`))
       if (target.session.id === ctx.sessionID)
         return yield* Effect.fail(new Error("Cannot send a peer message to the session itself"))
 

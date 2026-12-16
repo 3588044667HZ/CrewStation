@@ -267,8 +267,9 @@
   - `team.dispatch`：parent/root、members、每成员 memoryViews
   - `team.control`：`team` 工具 status/stop/archive/restore
   - `team.board`：`team_task` 工具 create/update（含 status/version/owner）
+  - `team.artifact`：`artifact` 工具 create/publish/retract（含 artifactID/version/derivedFrom 数量）
 - 报告脚本：`packages/opencode/script/team-experiment-report.ts [events.jsonl]`
-  - 输出 per-root：`rounds`、`teamInstructions`、`teamInstructionsWithoutUrgency`、`missedDelegationCandidates`、`teamTasks`、`teamDispatches`、`memoryMembers`、`memoryViews`、`teamStatus`、`teamStops`、`taskBoardOps`、`taskBoardCompleted`、`teamArchives`、`teamRestores`
+  - 输出 per-root：`rounds`、`teamInstructions`、`teamInstructionsWithoutUrgency`、`missedDelegationCandidates`、`teamTasks`、`teamDispatches`、`memoryMembers`、`memoryViews`、`teamStatus`、`teamStops`、`taskBoardOps`、`taskBoardCompleted`、`teamArchives`、`teamRestores`、`artifactOps`、`artifactVersions`、`artifactRetractions`、`derivedArtifacts`
   - `user_team_instruction` 本身不判失败；仅当非 urgency 的 team 指令出现且自上一轮 root 用户消息以来无 task/dispatch 动作时，记为 `missedDelegationCandidates`（粗评候选，仍需结合任务是否适合委派）。
 
 ### 9.3 第二层：任务板与成员归档/restore
@@ -286,15 +287,33 @@
   - restore 清除归档标记并输出归档间隔；`team status` 重新显示
   - 顺带修复 `SessionProjector`：`time.archived` 清除时写入 `null`，避免 restore 后仍保持归档
 
-### 9.4 尚未实现
+### 9.4 第三层：artifact 作者独占与版本历史
 
-- 成员间横向 output 限制、artifact 作者独占的正式 artifact 服务
-- 结构化 blocker/progress、心跳修复等被动控制面增强
+- 表 `team_artifact` 与 `team_artifact_version`（迁移 `20261216090000_team_artifacts` + `schema.gen.ts` 同步）；`TeamArtifact` 服务位于 `packages/opencode/src/session/team-artifact.ts`
+- 新增 `artifact` 工具：`create` / `publish` / `retract` / `get` / `list` / `versions`
+- 创建即发布版本 1；版本内容不可变，`get` 可指定历史版本；`versions` 列出全部版本
+- 作者独占：只有创建 artifact 的 `authorSessionID` 可发布新版本或撤回；其他成员只能创建引用原 artifact 版本的衍生 artifact（`derived_from` 校验目标 artifact 与版本存在）
+- 撤回为 artifact 级声明（保留 `retracted_at` / `retracted_reason` 与全部历史版本）；撤回后作者不能继续发布新版本
+- 删除 root session 时清理 artifact 与版本记录；`team.artifact` 埋点计入报告
 
-### 9.5 验证
+### 9.5 第四层：被动状态与归档路由保护
+
+- `team status` 的 last activity 跳过 `step-start` / `step-finish`，向最近 5 条消息回找有意义的 text/tool/reasoning 等活动，避免 `step-finish` 覆盖真实工作活动
+- 无活动 part 的运行中成员显示 `activity=starting`，`quiet` 使用 job.started_at / session updated 兜底，不再出现 `activity=- quiet=-`
+- `tokens` 明确为 input+output+reasoning（不含 cache），新增 `cache_tokens` 单独显示 cache read/write，避免把 cache 计入累计 token 误判循环
+- 归档保护：`agent_send` 拒绝归档 sender/target；`task` / `dispatch` 拒绝恢复 task_id 指向的归档 session；其余现有 `agent_send` 通信语义保持不变
+
+### 9.6 尚未实现
+
+- 成员间横向 output 限制（本轮只补归档路由保护，现有 `agent_send` 语义不重写）
+- 结构化 blocker/progress 协议（当前明确不强制）
+
+### 9.7 验证
 
 - `packages/opencode`: `bun run typecheck`
-- 新增测试：`test/session/memory-view.test.ts`、`test/session/team-experiment.test.ts`、`test/session/team-task.test.ts`
+- 新增测试：`test/session/memory-view.test.ts`、`test/session/team-experiment.test.ts`、`test/session/team-task.test.ts`、`test/session/team-artifact.test.ts`
 - 集成测试：`test/tool/task.test.ts`、`test/tool/dispatch.test.ts`（curated memory 注入、歧义失败不创建子会话、埋点日志、members metadata）
-- 团队工具测试：`test/tool/team.test.ts`（archive 阻塞/隐藏/restore、`team_task` 工具 create/update/list/get）
+- 团队工具测试：`test/tool/team.test.ts`（archive 阻塞/隐藏/restore、`team_task` 工具 create/update/list/get、activity/heartbeat/cache_tokens）
+- artifact 工具测试：`test/tool/artifact.test.ts`（作者独占发布/撤回、历史版本读取、衍生 artifact、非作者失败）
+- 归档路由测试：`test/tool/agent-send.test.ts`、`test/tool/task.test.ts`、`test/tool/dispatch.test.ts` 拒绝归档 sender/target 与归档 member resume
 - task JSON schema snapshot 已更新；`read` schema snapshot 的既有 `confirm` 不一致不属于本实验修改

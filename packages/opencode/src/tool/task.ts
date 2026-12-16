@@ -185,6 +185,8 @@ export const TaskTool = Tool.define(
       const session = params.task_id
         ? yield* sessions.get(SessionID.make(params.task_id)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
+      if (session?.time.archived !== undefined)
+        return yield* Effect.fail(new Error(`Cannot resume archived task session: ${session.id}`))
       const resolvedMemory = params.memory?.length
         ? MemoryView.resolve({
             sessionID: ctx.sessionID,

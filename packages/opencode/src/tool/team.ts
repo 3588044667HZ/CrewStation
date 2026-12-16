@@ -74,13 +74,18 @@ export const TeamTool = Tool.define(
     const lastActivity = (sessionID: SessionID) =>
       Effect.gen(function* () {
         const messages = yield* sessions
-          .messages({ sessionID, limit: 1 })
+          .messages({ sessionID, limit: 5 })
           .pipe(Effect.catchCause(() => Effect.succeed([] as SessionV1.WithParts[])))
+        for (let index = messages.length - 1; index >= 0; index--) {
+          const message = messages[index]
+          if (!message) continue
+          const meaningful = message.parts.findLast(isMeaningfulPart)
+          if (meaningful) return { part: meaningful, at: partTime(meaningful) ?? messageTime(message) }
+        }
         const message = messages.at(-1)
         if (!message) return { part: undefined, at: undefined }
         const part = message.parts.at(-1)
-        const at = part ? (partTime(part) ?? messageTime(message)) : undefined
-        return { part, at }
+        return { part, at: (part ? partTime(part) : undefined) ?? messageTime(message) }
       })
 
     const renderMemberLine = (child: Session.Info, pending: readonly PermissionV1.Request[], now: number) =>
@@ -90,8 +95,10 @@ export const TeamTool = Tool.define(
           ? job.status
           : yield* status.get(child.id).pipe(Effect.map((item) => (item.type === "idle" ? "idle" : "running")))
         const waitingPermission = pending.filter((request) => request.sessionID === child.id).length
-        const tokens = tokenTotal(child.tokens)
+        const tokens = tokenTotals(child.tokens)
         const { part, at } = yield* lastActivity(child.id)
+        const heartbeatAt = at ?? job?.started_at ?? child.time.updated ?? child.time.created
+        const activity = part ? describePart(part) : state === "running" ? "starting" : "idle"
         const elapsed =
           job && job.started_at !== undefined ? duration((job.completed_at ?? now) - job.started_at) : undefined
         const attrs = [
@@ -99,10 +106,11 @@ export const TeamTool = Tool.define(
           `agent=${child.agent ?? "-"}`,
           `name="${quote(job?.title ?? stripSubagentSuffix(child.title))}"`,
           `state=${state}`,
-          `activity=${part ? describePart(part) : "-"}`,
-          `quiet=${at === undefined ? "-" : duration(now - at)}`,
+          `activity=${activity}`,
+          `quiet=${duration(now - heartbeatAt)}`,
           ...(waitingPermission > 0 ? [`waiting_permission=${waitingPermission}`] : []),
-          ...(tokens > 0 ? [`tokens=${tokens}`] : []),
+          `tokens=${tokens.tokens}`,
+          `cache_tokens=${tokens.cache}`,
           ...(elapsed === undefined ? [] : [`elapsed=${elapsed}`]),
         ]
         return { text: attrs.join(" "), state, waitingPermission }
@@ -319,6 +327,10 @@ function describePart(part: SessionV1.Part): string {
   return part.type
 }
 
+function isMeaningfulPart(part: SessionV1.Part) {
+  return part.type !== "step-start" && part.type !== "step-finish"
+}
+
 function partTime(part: SessionV1.Part): number | undefined {
   if (part.type === "text" || part.type === "reasoning") return part.time?.end ?? part.time?.start
   if (part.type === "tool") {
@@ -336,16 +348,13 @@ function messageTime(message: SessionV1.WithParts): number | undefined {
   return info.time.created
 }
 
-function tokenTotal(tokens: Session.Info["tokens"]) {
-  if (!tokens) return 0
+function tokenTotals(tokens: Session.Info["tokens"]) {
+  if (!tokens) return { tokens: 0, cache: 0 }
   const finite = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0)
-  return (
-    finite(tokens.input) +
-    finite(tokens.output) +
-    finite(tokens.reasoning) +
-    finite(tokens.cache?.read) +
-    finite(tokens.cache?.write)
-  )
+  return {
+    tokens: finite(tokens.input) + finite(tokens.output) + finite(tokens.reasoning),
+    cache: finite(tokens.cache?.read) + finite(tokens.cache?.write),
+  }
 }
 
 function duration(ms: number): string {
