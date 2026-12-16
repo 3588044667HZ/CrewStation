@@ -218,6 +218,16 @@ Usage notes:
     </bad-example>`
 }
 
+function windowsGradleSection(platform: NodeJS.Platform) {
+  if (platform !== "win32") return ""
+  return `
+
+Windows Gradle note:
+  - Gradle/Kotlin daemons can inherit the shell's stdout pipe and keep a command open after the build finishes.
+  - On Windows this tool sets GRADLE_OPTS=-Dorg.gradle.daemon=false automatically for Gradle commands unless the command explicitly passes --daemon.
+  - Prefer --console=plain for readable logs. For large or noisy builds, redirect output to a file (for example gradlew.bat :app:assembleDebug > build.log 2>&1) and inspect the log with Read/Grep.`
+}
+
 function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaultTimeoutMs: number) {
   const isPowerShell = PS.has(name)
   const chain = chainGuidance(name)
@@ -272,6 +282,7 @@ function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaul
 
 export function render(name: string, platform: NodeJS.Platform, limits: Limits, defaultTimeoutMs: number) {
   const selected = profile(name, platform, limits, defaultTimeoutMs)
+  const commandSection = selected.commandSection + windowsGradleSection(platform)
   return {
     description: renderPrompt(DESCRIPTION, {
       intro: selected.intro,
@@ -279,7 +290,7 @@ export function render(name: string, platform: NodeJS.Platform, limits: Limits, 
       shell: name,
       tmp: Global.Path.tmp,
       workdirSection: selected.workdirSection,
-      commandSection: selected.commandSection,
+      commandSection,
       gitCommands: selected.gitCommands,
       toolName: ShellID.ToolID,
       gitCommandRestriction: selected.gitCommandRestriction,

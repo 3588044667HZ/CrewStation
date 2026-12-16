@@ -97,6 +97,21 @@ describe("cross-spawn spawner", () => {
         expect(code).toBe(ChildProcessSpawner.ExitCode(42))
       }),
     )
+
+    fx.effect(
+      "settles exit code when a descendant keeps stdout open",
+      Effect.gen(function* () {
+        const code = [
+          'const { spawn } = require("node:child_process")',
+          'spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 1500)"], { stdio: "inherit", windowsHide: true })',
+          'process.stdout.write("parent-done\\n", () => process.exit(0))',
+        ].join("\n")
+        const handle = yield* js(code)
+        const exit = yield* handle.exitCode.pipe(Effect.timeoutOption("1 second"))
+        expect(exit._tag).toBe("Some")
+        if (exit._tag === "Some") expect(exit.value).toBe(ChildProcessSpawner.ExitCode(0))
+      }),
+    )
   })
 
   describe("cwd option", () => {

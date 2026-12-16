@@ -7,7 +7,7 @@ import os from "os"
 import path from "path"
 import { Config } from "@/config/config"
 import { Shell } from "@crewstation/core/shell"
-import { ShellTool } from "../../src/tool/shell"
+import { ShellTool, applyWindowsGradleEnv } from "../../src/tool/shell"
 import { Filesystem } from "@/util/filesystem"
 import { provideInstance, testInstanceStoreLayer, tmpdirScoped } from "../fixture/fixture"
 import type { Permission } from "../../src/permission"
@@ -215,6 +215,36 @@ describe("tool.shell", () => {
           expect(result.output).toContain("fallback")
         }),
       )
+    }),
+  )
+
+  it.live("applies Gradle no-daemon defaults only on Windows Gradle commands", () =>
+    Effect.sync(() => {
+      const base = { PATH: "C:/Windows" }
+      const gradle = applyWindowsGradleEnv({
+        command: ".\\gradlew.bat :app:assembleDebug",
+        env: base,
+        platform: "win32",
+      })
+      expect(gradle.GRADLE_OPTS).toBe("-Dorg.gradle.daemon=false")
+
+      const appended = applyWindowsGradleEnv({
+        command: "./gradlew test",
+        env: { ...base, GRADLE_OPTS: "-Xmx2g" },
+        platform: "win32",
+      })
+      expect(appended.GRADLE_OPTS).toBe("-Xmx2g -Dorg.gradle.daemon=false")
+
+      expect(
+        applyWindowsGradleEnv({ command: "gradlew assemble --daemon", env: base, platform: "win32" }).GRADLE_OPTS,
+      ).toBeUndefined()
+      expect(
+        applyWindowsGradleEnv({ command: "gradlew assemble --no-daemon", env: base, platform: "win32" }).GRADLE_OPTS,
+      ).toBeUndefined()
+      expect(
+        applyWindowsGradleEnv({ command: "echo gradlew", env: base, platform: "linux" }).GRADLE_OPTS,
+      ).toBeUndefined()
+      expect(applyWindowsGradleEnv({ command: "git status", env: base, platform: "win32" }).GRADLE_OPTS).toBeUndefined()
     }),
   )
 })

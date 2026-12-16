@@ -28,6 +28,7 @@ import { makeGlobalNode } from "./effect/app-node"
 import { filesystem, path } from "./effect/app-node-platform"
 
 const toError = (err: unknown): Error => (err instanceof globalThis.Error ? err : new globalThis.Error(String(err)))
+const EXIT_STREAM_GRACE_MS = 300
 
 const toTag = (err: NodeJS.ErrnoException): PlatformError.SystemErrorTag => {
   switch (err.code) {
@@ -270,16 +271,32 @@ export const make = Effect.gen(function* () {
       const proc = launch(command.command, command.args, opts)
       let end = false
       let exit: readonly [code: number | null, signal: NodeJS.Signals | null] | undefined
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const settle = (fallback: readonly [code: number | null, signal: NodeJS.Signals | null]) => {
+        if (end) return
+        end = true
+        if (timer !== undefined) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        Deferred.doneUnsafe(signal, Exit.succeed(exit ?? fallback))
+      }
       proc.on("error", (err) => {
         resume(Effect.fail(toPlatformError("spawn", err, command)))
       })
       proc.on("exit", (...args) => {
         exit = args
+        // Descendants can inherit stdout/stderr and keep Node's `close` event
+        // pending long after the direct child exited (for example Gradle/Kotlin
+        // daemons on Windows). Give normal pipe draining a short grace period,
+        // then settle with the exit status so tools never hang on inherited pipes.
+        if (timer === undefined && !end) {
+          timer = setTimeout(() => settle(args), EXIT_STREAM_GRACE_MS)
+          timer.unref?.()
+        }
       })
       proc.on("close", (...args) => {
-        if (end) return
-        end = true
-        Deferred.doneUnsafe(signal, Exit.succeed(exit ?? args))
+        settle(args)
       })
       proc.on("spawn", () => {
         resume(Effect.succeed([proc, signal]))

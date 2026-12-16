@@ -317,3 +317,13 @@
 - artifact 工具测试：`test/tool/artifact.test.ts`（作者独占发布/撤回、历史版本读取、衍生 artifact、非作者失败）
 - 归档路由测试：`test/tool/agent-send.test.ts`、`test/tool/task.test.ts`、`test/tool/dispatch.test.ts` 拒绝归档 sender/target 与归档 member resume
 - task JSON schema snapshot 已更新；`read` schema snapshot 的既有 `confirm` 不一致不属于本实验修改
+
+### 9.8 真实试用反馈修复（2026-12-16）
+
+- 后台 `dispatch` 的 watcher / watchdog / completion 通知 / 父会话 enqueue 改为 detached fiber，不再依赖工具 scope 生命周期；父通知 enqueue 失败时重试 2 次后保留 mailbox queued，供下次 drain。新增测试覆盖“工具 scope 关闭后成员才完成仍收到 team_update”。
+- `team status` 默认只列 active（running）成员，`all: true` 才包含已完成/空闲成员；header 增加 `hidden` 计数，避免历史成员列表累积；`session_id` detail 仍可单独查看。
+- `team_task` 的 owner 必须是当前成员 session id 或成员名称（title / subagent name / description），自动规范化为 session id；未知/歧义 owner 直接拒绝。
+- dispatch 成员生命周期与任务板最小联动：成员成功完成时自动将名下未完成任务标为 completed 并补默认 evidence；失败/取消时释放 owner 并将任务退回 pending；`team.board` 埋点 action=`auto`。
+- Windows 子进程管道卡死修复：`CrossSpawnSpawner` 在子进程 `exit` 后给正常 stdout 排空 300ms grace，再以 exit code 结算，避免 Gradle/Kotlin daemon 继承 stdout 导致 bash 工具长时间不返回；正常 `close` 仍优先。
+- Windows Gradle 专项优化：shell 工具自动识别 Gradle 命令（`gradle`/`gradlew`/`.bat`）并在未显式指定 `--daemon`/`--no-daemon` 时注入 `GRADLE_OPTS=-Dorg.gradle.daemon=false`；shell prompt 在 Windows 下提示使用 `--console=plain` 及大输出重定向到文件。
+- `agent_send` 文档明确：steer 不会中断当前阻塞工具调用，真正卡死需 `team stop` / 终止进程。

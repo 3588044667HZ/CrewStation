@@ -320,6 +320,25 @@ function cmd(shell: string, command: string, cwd: string, env: NodeJS.ProcessEnv
     detached: process.platform !== "win32",
   })
 }
+
+const GRADLE_COMMAND = /(^|[\\/&\s"'`])(gradlew(?:\.bat)?|gradle(?:\.bat)?)(?=$|[\s"'`])/i
+
+export function applyWindowsGradleEnv(input: {
+  command: string
+  env: NodeJS.ProcessEnv
+  platform?: NodeJS.Platform
+}) {
+  if ((input.platform ?? process.platform) !== "win32") return input.env
+  if (!GRADLE_COMMAND.test(input.command)) return input.env
+  if (/\s--daemon(?:\s|$)/.test(input.command)) return input.env
+  if (/\s--no-daemon(?:\s|$)/.test(input.command)) return input.env
+  const current = input.env.GRADLE_OPTS ?? ""
+  if (/org\.gradle\.daemon\s*=\s*false/.test(current)) return input.env
+  return {
+    ...input.env,
+    GRADLE_OPTS: current.trim() ? `${current.trim()} -Dorg.gradle.daemon=false` : "-Dorg.gradle.daemon=false",
+  }
+}
 const parser = lazy(async () => {
   const { Parser } = await import("web-tree-sitter")
   const { default: treeWasm } = await import("web-tree-sitter/tree-sitter.wasm" as string, {
@@ -668,7 +687,10 @@ export const ShellTool = Tool.define(
                   shell,
                   command: params.command,
                   cwd,
-                  env: yield* shellEnv(ctx, cwd),
+                  env: applyWindowsGradleEnv({
+                    command: params.command,
+                    env: yield* shellEnv(ctx, cwd),
+                  }),
                   timeout,
                 },
                 ctx,

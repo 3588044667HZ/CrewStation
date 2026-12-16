@@ -74,6 +74,28 @@ model tool call
 - abort 后仍完成 tool call，避免历史中留下未完成调用。
 - `Tool.InvalidArgumentsError` 是 canonical “重写输入”错误，模型会收到可读提示。
 
+## 4.1 Shell 工具的 Windows/Gradle 特殊行为
+
+### 背景：为什么 Windows 上 Gradle 构建会拖住 shell 工具
+
+- Windows 进程通过 `CreateProcess` 创建，可继承句柄会被复制到子进程；父进程退出不会自动关闭其他进程持有的句柄。
+- Node/libuv 的 `stdout`/`stderr` 是匿名管道，Node 的 `exit` 事件只表示直接子进程退出，`close` 事件要等所有写端句柄关闭（管道 EOF）。
+- Windows 上 `gradlew`/`gradle` 启动的 Gradle/Kotlin daemon 是独立常驻 JVM，会继承 shell 的 stdout/stderr 写端；构建结束后 client 退出，但 daemon 仍持有写端，导致 `close` 迟迟不到。
+- 旧实现中 `handle.exitCode` 等待 `close`，于是 shell 工具表现为“构建早就结束但调用卡住”；杀掉 daemon（或使用 `--no-daemon`、把输出重定向到文件）才会立即返回。
+
+### 当前适配
+
+- `packages/core/src/cross-spawn-spawner.ts`：收到子进程 `exit` 后先等待 300ms 让正常 stdout/stderr 排空；`close` 先到仍正常结算，否则按 `exit` 退出码结算，避免继承管道造成无限等待。仅影响退出结算时机，不会自动杀掉 daemon。
+- `packages/opencode/src/tool/shell.ts`：Windows 下识别 `gradle` / `gradlew` / `gradlew.bat` / `gradle.bat` 命令；若命令未显式带 `--daemon` 或 `--no-daemon`，自动注入 `GRADLE_OPTS=-Dorg.gradle.daemon=false`，并保留已有 `GRADLE_OPTS`。非 Windows 或非 Gradle 命令不变。
+- `packages/opencode/src/tool/shell/prompt.ts`：Windows shell prompt 提示 Gradle/Kotlin daemon 的管道行为，建议使用 `--console=plain`，大输出重定向到日志文件后再用 Read/Grep 查看。
+
+### 边界与代价
+
+- 已存在的 Gradle daemon 不会被停止；显式 `--daemon` 仍尊重用户选择（此时依赖 300ms exit grace 避免管道阻塞）。
+- 300ms grace 极端情况下可能截断子进程退出后延迟到达的尾部输出；大输出或长构建建议重定向到文件。
+- abort/timeout 仍走原有进程终止路径（Windows 使用 `taskkill /T /F`），与 daemon 继承管道问题相互独立。
+- 相关测试：`packages/core/test/effect/cross-spawn-spawner.test.ts`（后代持有 stdout 仍快速结算）、`packages/opencode/test/tool/shell.test.ts`（Windows Gradle 环境注入规则）。
+
 ## 5. 权限
 
 ### 规则评估
