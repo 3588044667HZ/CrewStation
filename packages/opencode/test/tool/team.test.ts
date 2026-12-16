@@ -200,7 +200,7 @@ describe("tool.team", () => {
 
       const tool = yield* TeamTool
       const def = yield* tool.init()
-      const result = yield* def.execute({ op: "status" }, context({ chat, assistant }))
+      const result = yield* def.execute({ op: "status", all: true }, context({ chat, assistant }))
 
       expect(result.output).toContain(`<team_status members="3"`)
       const line = result.output.split("\n").find((entry) => entry.startsWith(target.id))!
@@ -212,6 +212,8 @@ describe("tool.team", () => {
       expect(line).toContain("tokens=30")
       expect(line).toContain("cache_tokens=5")
       expect(line).toMatch(/elapsed=\d+[smh]/)
+      const activeOnly = yield* def.execute({ op: "status" }, context({ chat, assistant }))
+      expect(activeOnly.output).toContain('<team_status members="0" hidden="3"')
     }),
   )
 
@@ -295,7 +297,7 @@ describe("tool.team", () => {
 
       const tool = yield* TeamTool
       const def = yield* tool.init()
-      const result = yield* def.execute({ op: "status" }, context({ chat, assistant }))
+      const result = yield* def.execute({ op: "status", all: true }, context({ chat, assistant }))
 
       expect(result.output).toContain('waiting_permission="1"')
       const line = result.output.split("\n").find((entry) => entry.startsWith(target.id))!
@@ -335,7 +337,7 @@ describe("tool.team", () => {
       const tool = yield* TeamTool
       const def = yield* tool.init()
       const result = yield* def.execute(
-        { op: "status", session_id: target.id },
+        { op: "status", session_id: target.id, all: true },
         context({ chat, assistant }),
       )
 
@@ -368,7 +370,7 @@ describe("tool.team", () => {
       }
       const tool = yield* TeamTool
       const def = yield* tool.init()
-      const result = yield* def.execute({ op: "status" }, context({ chat, assistant }))
+      const result = yield* def.execute({ op: "status", all: true }, context({ chat, assistant }))
 
       expect(Buffer.byteLength(result.output, "utf8")).toBeLessThanOrEqual(2048)
       expect(result.output.endsWith("<!-- truncated -->")).toBe(true)
@@ -513,13 +515,13 @@ describe("tool.team", () => {
       const archived = yield* def.execute({ op: "archive", session_id: target.id }, ctx)
       expect(archived.output).toContain(`session_id="${target.id}" archived="true"`)
 
-      const hidden = yield* def.execute({ op: "status" }, ctx)
+      const hidden = yield* def.execute({ op: "status", all: true }, ctx)
       expect(hidden.output).toContain('<team_status members="2"')
       expect(hidden.output).not.toContain(target.id)
 
       const restored = yield* def.execute({ op: "restore", session_id: target.id }, ctx)
       expect(restored.output).toContain(`session_id="${target.id}" archived="false"`)
-      const visible = yield* def.execute({ op: "status" }, ctx)
+      const visible = yield* def.execute({ op: "status", all: true }, ctx)
       expect(visible.output).toContain('<team_status members="3"')
       expect(visible.output).toContain(target.id)
     }),
@@ -527,7 +529,9 @@ describe("tool.team", () => {
 
   it.instance("team_task tool creates, updates, and lists tasks", () =>
     Effect.gen(function* () {
+      const sessions = yield* Session.Service
       const { chat, assistant } = yield* seed()
+      const owner = yield* sessions.create({ parentID: chat.id, title: "worker-a (@general subagent)", agent: "general" })
       const tool = yield* TeamTaskTool
       const def = yield* tool.init()
       const ctx = context({ chat, assistant })
@@ -536,7 +540,12 @@ describe("tool.team", () => {
       const id = created.output.match(/id="([^"]+)"/)?.[1]
       expect(id).toBeDefined()
       if (!id) throw new Error("missing task id")
-      expect(created.output).toContain('status="pending" version="1" owner="worker-a"')
+      expect(created.output).toContain(`status="pending" version="1" owner="${owner.id}"`)
+
+      const unknownOwner = yield* def
+        .execute({ action: "create", subject: "bad owner", owner: "implementer" }, ctx)
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(unknownOwner)).toBe(true)
 
       const updated = yield* def.execute(
         { action: "update", task_id: id, status: "in_progress", version: 1 },

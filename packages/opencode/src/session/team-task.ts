@@ -56,6 +56,12 @@ export interface Interface {
     sessionID: SessionID
     owners: readonly string[]
   }) => Effect.Effect<Task[], Error>
+  readonly reconcileOwner: (input: {
+    sessionID: SessionID
+    owners: readonly string[]
+    outcome: "completed" | "error" | "cancelled"
+    note?: string
+  }) => Effect.Effect<Task[], Error>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/TeamTask") {}
@@ -232,7 +238,50 @@ const layer = Layer.effect(
         .filter((task) => task.status !== "completed" && task.owner !== undefined && owners.has(task.owner))
     })
 
-    return Service.of({ create, update, get, list, unfinishedOwnedBy })
+    const reconcileOwner: Interface["reconcileOwner"] = Effect.fn("TeamTask.reconcileOwner")(function* (input) {
+      const root = yield* rootOf(sessions, input.sessionID)
+      const owners = new Set(input.owners.filter(Boolean))
+      const rows = yield* listRows(root.id)
+      const now = Date.now()
+      const updated: Task[] = []
+      for (const row of rows) {
+        const current = fromRow(row)
+        if (current.status === "completed" || !current.owner || !owners.has(current.owner)) continue
+        const completed = input.outcome === "completed"
+        const evidence = current.evidence ?? input.note
+        const next: Task = {
+          rootSessionID: current.rootSessionID,
+          id: current.id,
+          subject: current.subject,
+          description: current.description,
+          status: completed ? "completed" : "pending",
+          ...(completed ? (current.owner ? { owner: current.owner } : {}) : {}),
+          blockedBy: current.blockedBy,
+          ...(evidence === undefined ? {} : { evidence }),
+          version: current.version + 1,
+          ...(current.authorSessionID === undefined ? {} : { authorSessionID: current.authorSessionID }),
+          ...(current.authorAgent === undefined ? {} : { authorAgent: current.authorAgent }),
+          timeCreated: current.timeCreated,
+          timeUpdated: now,
+        }
+        yield* db
+          .update(TeamTaskTable)
+          .set({
+            status: next.status,
+            owner: next.owner ?? null,
+            evidence: next.evidence ?? null,
+            version: next.version,
+            time_updated: next.timeUpdated,
+          })
+          .where(and(eq(TeamTaskTable.root_session_id, root.id), eq(TeamTaskTable.id, current.id)))
+          .run()
+          .pipe(Effect.orDie)
+        updated.push(next)
+      }
+      return updated
+    })
+
+    return Service.of({ create, update, get, list, unfinishedOwnedBy, reconcileOwner })
   }),
 )
 

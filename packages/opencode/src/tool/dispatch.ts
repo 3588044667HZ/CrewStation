@@ -13,7 +13,7 @@ import type { TaskPromptOps } from "./task"
 import { Config } from "@/config/config"
 import { Permission } from "@/permission"
 import { RuntimeFlags } from "@/effect/runtime-flags"
-import { DateTime, Deferred, Effect, Fiber, Option, Ref, Schema, Scope, Semaphore } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Option, Ref, Schema, Semaphore } from "effect"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Database } from "@crewstation/core/database/database"
 import { SessionEvent } from "@crewstation/schema/session-event"
@@ -21,6 +21,7 @@ import { SessionV1 } from "@crewstation/core/v1/session"
 import { PermissionV1 } from "@crewstation/core/v1/permission"
 import { MemoryView } from "../session/memory-view"
 import { TeamExperiment } from "../session/team-experiment"
+import { TeamTask } from "../session/team-task"
 
 const id = "dispatch"
 const MAX_MEMBERS = 16
@@ -143,13 +144,13 @@ export const DispatchTool = Tool.define(
     const background = yield* BackgroundJob.Service
     const config = yield* Config.Service
     const sessions = yield* Session.Service
-    const scope = yield* Scope.Scope
     const mailbox = yield* Mailbox.Service
     const database = yield* Database.Service
     const events = yield* EventV2Bridge.Service
     const provider = yield* Provider.Service
     const permissions = yield* Permission.Service
     const flags = yield* RuntimeFlags.Service
+    const teamTasks = yield* TeamTask.Service
 
     const run = Effect.fn("DispatchTool.execute")(function* (
       params: Schema.Schema.Type<typeof Parameters>,
@@ -441,23 +442,26 @@ export const DispatchTool = Tool.define(
           hop: 0,
           status: "queued",
         })
-        yield* Effect.gen(function* () {
-          const currentParent = yield* sessions.get(ctx.sessionID)
-          yield* ops.enqueue({
-            sessionID: ctx.sessionID,
-            agent: currentParent.agent ?? ctx.agent,
-            variant: parentVariant,
-            parts: [{ type: "text", synthetic: true, text }],
-          })
-          yield* mailbox.mark(messageID, "delivered")
-        }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("dispatch: failed to enqueue parent notification; mailbox row left queued", {
-              error: String(cause),
-            }),
-          ),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        const deliver: (remaining: number) => Effect.Effect<void> = (remaining) =>
+          Effect.gen(function* () {
+            const currentParent = yield* sessions.get(ctx.sessionID)
+            yield* ops.enqueue({
+              sessionID: ctx.sessionID,
+              agent: currentParent.agent ?? ctx.agent,
+              variant: parentVariant,
+              parts: [{ type: "text", synthetic: true, text }],
+            })
+            yield* mailbox.mark(messageID, "delivered")
+          }).pipe(
+            Effect.catchCause((cause) =>
+              remaining > 0
+                ? Effect.sleep("250 millis").pipe(Effect.andThen(deliver(remaining - 1)))
+                : Effect.logWarning("dispatch: failed to enqueue parent notification; mailbox row left queued", {
+                    error: String(cause),
+                  }),
+            ),
+          )
+        yield* deliver(2).pipe(Effect.forkDetach({ startImmediately: true }))
       })
 
       const notifyCompletion = Effect.fn("DispatchTool.notifyCompletion")(function* (input: {
@@ -658,6 +662,42 @@ export const DispatchTool = Tool.define(
         } else {
           yield* recordMember(index, "completed", info?.output ?? "", undefined, stats)
         }
+        if (info && (info.status === "completed" || info.status === "error" || info.status === "cancelled")) {
+          const outcome = info.status
+          const owners = [
+            entry.session.id,
+            entry.input.name,
+            entry.input.description,
+            entry.session.title,
+          ].filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+          const reconciled = yield* teamTasks
+            .reconcileOwner({
+              sessionID: ctx.sessionID,
+              owners,
+              outcome,
+              note:
+                outcome === "completed"
+                  ? "Auto-completed when the owning member finished; see its team_update brief."
+                  : "Released because the owning member did not complete successfully.",
+            })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("dispatch: failed to reconcile owned tasks", { error: String(cause) }).pipe(
+                  Effect.as([]),
+                ),
+              ),
+            )
+          for (const task of reconciled) {
+            yield* TeamExperiment.record({
+              type: "team.board",
+              rootSessionID,
+              action: "auto",
+              taskID: task.id,
+              status: task.status,
+              ...(task.owner === undefined ? {} : { owner: task.owner }),
+            })
+          }
+        }
         if (info && (info.status === "completed" || info.status === "error")) {
           if (mode === "background" || (yield* Ref.get(detached))) {
             yield* notifyCompletion({
@@ -689,7 +729,7 @@ export const DispatchTool = Tool.define(
               Effect.logWarning("dispatch: member watcher failed", { error: String(cause) }),
             ),
             Effect.ensuring(Deferred.succeed(waiters[index]!, undefined)),
-            Effect.forkIn(scope, { startImmediately: true }),
+            Effect.forkDetach({ startImmediately: true }),
           ),
         { discard: true },
       )
@@ -706,11 +746,11 @@ export const DispatchTool = Tool.define(
             Effect.map(() => "partial" as const),
           ),
         ),
-        Effect.forkIn(scope, { startImmediately: true }),
+        Effect.forkDetach({ startImmediately: true }),
       )
 
       if (mode === "background") {
-        yield* runWatchdog().pipe(Effect.ignore, Effect.forkIn(scope, { startImmediately: true }))
+        yield* runWatchdog().pipe(Effect.ignore, Effect.forkDetach({ startImmediately: true }))
         const states = yield* Ref.get(runtime)
         return {
           title: `${teamLabel} (${members.length} members)`,

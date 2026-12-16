@@ -11,3 +11,4 @@ Usage notes:
 4. Sending is rate limited per session (default 20 per minute). On rejection, wait before retrying.
 5. A message may wake an idle target. When waking is disabled, an idle target keeps the message queued until its next run; a busy target still receives the message on its current run.
 6. Delivery does not wait for the target's turn: a running target reads the message as a steer, and a reply (if any) arrives later via `agent_inbox`. A message that cannot be admitted immediately stays queued and counts as unread in `agent_inbox`.
+7. `agent_send` is a steer, not an interrupt: it cannot break a member out of a blocking tool call. If a member is truly stuck, stop it with the team tool or terminate the blocking process.

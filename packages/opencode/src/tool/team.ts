@@ -26,7 +26,7 @@ export const Parameters = Schema.Struct({
     description: "op=stop/archive/restore: the member session. op=status: the descendant to add a detail block for",
   }),
   all: Schema.optional(Schema.Boolean).annotate({
-    description: "op=stop: stop every descendant of this session",
+    description: "op=status: include inactive/completed members; op=stop: stop every descendant of this session",
   }),
 })
 
@@ -113,7 +113,7 @@ export const TeamTool = Tool.define(
           `cache_tokens=${tokens.cache}`,
           ...(elapsed === undefined ? [] : [`elapsed=${elapsed}`]),
         ]
-        return { text: attrs.join(" "), state, waitingPermission }
+        return { text: attrs.join(" "), state, waitingPermission, active: state === "running" }
       })
 
     const renderMemberDetail = (member: Session.Info, pending: readonly PermissionV1.Request[]) =>
@@ -151,25 +151,27 @@ export const TeamTool = Tool.define(
       }
 
       const children = (yield* sessions.children(ctx.sessionID)).filter((child) => child.time.archived === undefined)
-      const listed = children.slice(0, MAX_MEMBERS)
-      const omitted = children.length - listed.length
       const pending = yield* permissions.list()
       const now = Date.now()
-      const lines = yield* Effect.forEach(listed, (child) => renderMemberLine(child, pending, now))
-      const running = lines.filter((line) => line.state === "running").length
-      const waitingPermission = lines.filter((line) => line.waitingPermission > 0).length
+      const allLines = yield* Effect.forEach(children, (child) => renderMemberLine(child, pending, now))
+      const visible = params.all === true ? allLines : allLines.filter((line) => line.active)
+      const listed = visible.slice(0, MAX_MEMBERS)
+      const hidden = allLines.length - visible.length
+      const omitted = visible.length - listed.length
+      const running = listed.filter((line) => line.state === "running").length
+      const waitingPermission = listed.filter((line) => line.waitingPermission > 0).length
       const output = cap(
         [
-          `<team_status members="${children.length}" running="${running}" waiting_permission="${waitingPermission}"${omitted > 0 ? ` omitted="${omitted}"` : ""}>`,
-          ...lines.map((line) => line.text),
+          `<team_status members="${visible.length}" hidden="${hidden}" running="${running}" waiting_permission="${waitingPermission}"${omitted > 0 ? ` omitted="${omitted}"` : ""}>`,
+          ...listed.map((line) => line.text),
           ...(detail ? yield* renderMemberDetail(detail, pending) : []),
           "</team_status>",
         ].join("\n"),
         MAX_OUTPUT_BYTES,
       )
       return {
-        title: `team status (${children.length} members)`,
-        metadata: { members: children.length, listed: listed.length, running, waitingPermission },
+        title: `team status (${visible.length} members${hidden > 0 ? `, ${hidden} hidden` : ""})`,
+        metadata: { members: visible.length, hidden, listed: listed.length, running, waitingPermission },
         output,
       }
     })

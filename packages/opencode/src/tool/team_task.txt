@@ -4,3 +4,5 @@ Shared task board for this session tree. Tasks are visible to the root and all d
 - get/list: inspect tasks.
 Status: pending, in_progress, completed. A task with unfinished blocked_by dependencies cannot move to in_progress or completed.
 Set owner to "" to clear it. Use task ids from team_task output; evidence should point to concrete artifacts or results.
+Owner must be a current member session id or member name from team status; unknown owners are rejected.
+Owned unfinished tasks are reconciled when a dispatch member finishes: completed on success, released to pending on failure/cancellation.

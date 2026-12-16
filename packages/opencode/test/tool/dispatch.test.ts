@@ -37,6 +37,7 @@ import os from "os"
 import path from "path"
 import { readFile } from "node:fs/promises"
 import { TeamExperiment } from "../../src/session/team-experiment"
+import { TeamTask } from "../../src/session/team-task"
 
 afterEach(async () => {
   await disposeAllInstances()
@@ -99,6 +100,7 @@ const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
       RuntimeFlags.node,
       Ripgrep.node,
       Provider.node,
+      TeamTask.node,
     ]),
     [[RuntimeFlags.node, RuntimeFlags.layer(flags)]],
   )
@@ -403,6 +405,117 @@ describe("tool.dispatch", () => {
         const waited = yield* jobs.wait({ id: kid.id, timeout: 1_000 })
         expect(waited.info?.status).toBe("completed")
       }
+    }),
+  )
+
+  it.instance("notifies the parent after the dispatch tool scope closes", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const enqueued: SessionPrompt.PromptInput[] = []
+      const gate = yield* Deferred.make<void>()
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const tool = yield* DispatchTool
+          const def = yield* tool.init()
+          const promptOps: TaskPromptOps = {
+            cancel: () => Effect.void,
+            resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+            enqueue: (input) =>
+              Effect.sync(() => {
+                enqueued.push(input)
+              }),
+            prompt: (input) => Deferred.await(gate).pipe(Effect.map(() => reply(input, "android done"))),
+          }
+          yield* def.execute(
+            { tasks: [{ agent: "general", description: "android", prompt: "build" }], mode: "background" },
+            context({ chat, assistant, promptOps }),
+          )
+        }),
+      )
+
+      yield* Deferred.succeed(gate, undefined)
+      yield* pollWithTimeout(
+        Effect.sync(() =>
+          enqueued.find((input) =>
+            input.parts.some(
+              (part) =>
+                part.type === "text" && part.text.includes("<team_update") && part.text.includes("android done"),
+            ),
+          ),
+        ),
+        "parent did not receive the completion after the tool scope closed",
+      )
+    }),
+  )
+
+  it.instance("reconciles owned tasks when a background member finishes or fails", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const teamTasks = yield* TeamTask.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* DispatchTool
+      const def = yield* tool.init()
+
+      const successGate = yield* Deferred.make<void>()
+      const successOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        enqueue: () => Effect.void,
+        prompt: (input) => Deferred.await(successGate).pipe(Effect.map(() => reply(input, "done"))),
+      }
+      yield* def.execute(
+        {
+          tasks: [{ agent: "general", description: "success member", prompt: "ok" }],
+          mode: "background",
+        },
+        context({ chat, assistant, promptOps: successOps }),
+      )
+      const successMember = (yield* sessions.children(chat.id)).find((kid) => kid.title.includes("success member"))!
+      const successTask = yield* teamTasks.create({
+        sessionID: chat.id,
+        subject: "success task",
+        owner: successMember.id,
+      })
+      yield* teamTasks.update({ sessionID: chat.id, taskID: successTask.id, status: "in_progress" })
+      yield* Deferred.succeed(successGate, undefined)
+      yield* pollWithTimeout(
+        Effect.gen(function* () {
+          const task = yield* teamTasks.get({ sessionID: chat.id, taskID: successTask.id })
+          return task?.status === "completed" ? task : undefined
+        }),
+        "successful member did not complete its owned task",
+      )
+
+      const failureGate = yield* Deferred.make<void>()
+      const failureOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        enqueue: () => Effect.void,
+        prompt: () => Deferred.await(failureGate).pipe(Effect.andThen(Effect.die(new Error("member failed")))),
+      }
+      yield* def.execute(
+        {
+          tasks: [{ agent: "general", description: "failure member", prompt: "fail" }],
+          mode: "background",
+        },
+        context({ chat, assistant, promptOps: failureOps }),
+      )
+      const failureMember = (yield* sessions.children(chat.id)).find((kid) => kid.title.includes("failure member"))!
+      const failureTask = yield* teamTasks.create({
+        sessionID: chat.id,
+        subject: "failure task",
+        owner: failureMember.id,
+      })
+      yield* teamTasks.update({ sessionID: chat.id, taskID: failureTask.id, status: "in_progress" })
+      yield* Deferred.succeed(failureGate, undefined)
+      yield* pollWithTimeout(
+        Effect.gen(function* () {
+          const task = yield* teamTasks.get({ sessionID: chat.id, taskID: failureTask.id })
+          return task?.status === "pending" && task.owner === undefined ? task : undefined
+        }),
+        "failed member did not release its owned task",
+      )
     }),
   )
 
