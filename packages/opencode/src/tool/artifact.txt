@@ -1,0 +1,6 @@
+Versioned public artifacts shared by the session tree. Only the artifact author may publish new versions or retract it; other agents must create a new derived artifact referencing the original artifact version.
+- create: publish a new artifact (version 1), optionally derived_from other artifacts.
+- publish: author-only new immutable version.
+- retract: author-only retraction; historical versions remain readable.
+- get/list/versions: inspect artifacts and immutable version history.
+Use action=get with version to read an older version. derived_from entries are { artifact_id, version }.

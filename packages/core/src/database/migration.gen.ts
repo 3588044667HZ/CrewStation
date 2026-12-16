@@ -42,5 +42,6 @@ export const migrations = (
     import("./migration/20260622202450_simplify_session_input"),
     import("./migration/20261010053507_agent_teams"),
     import("./migration/20261215233000_team_tasks"),
+    import("./migration/20261216090000_team_artifacts"),
   ])
 ).map((module) => module.default) satisfies DatabaseMigration.Migration[]

@@ -171,6 +171,35 @@ export default {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`team_artifact\` (
+          \`root_session_id\` text NOT NULL,
+          \`id\` text NOT NULL,
+          \`title\` text NOT NULL,
+          \`author_session_id\` text,
+          \`author_agent\` text,
+          \`derived_from\` text DEFAULT '[]' NOT NULL,
+          \`current_version\` integer DEFAULT 1 NOT NULL,
+          \`retracted_at\` integer,
+          \`retracted_reason\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`team_artifact_pk\` PRIMARY KEY(\`root_session_id\`,\`id\`)
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`team_artifact_version\` (
+          \`root_session_id\` text NOT NULL,
+          \`artifact_id\` text NOT NULL,
+          \`version\` integer NOT NULL,
+          \`content\` text NOT NULL,
+          \`note\` text,
+          \`author_session_id\` text,
+          \`author_agent\` text,
+          \`time_created\` integer NOT NULL,
+          CONSTRAINT \`team_artifact_version_pk\` PRIMARY KEY(\`root_session_id\`,\`artifact_id\`,\`version\`)
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`message\` (
           \`id\` text PRIMARY KEY,
           \`session_id\` text NOT NULL,
@@ -289,6 +318,12 @@ export default {
       )
       yield* tx.run(`CREATE INDEX \`idx_agent_message_to\` ON \`agent_message\` (\`to_session_id\`,\`time_created\`);`)
       yield* tx.run(`CREATE INDEX \`idx_team_task_root\` ON \`team_task\` (\`root_session_id\`,\`time_created\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`idx_team_artifact_root\` ON \`team_artifact\` (\`root_session_id\`,\`time_created\`);`,
+      )
+      yield* tx.run(
+        `CREATE INDEX \`idx_team_artifact_version_artifact\` ON \`team_artifact_version\` (\`root_session_id\`,\`artifact_id\`,\`version\`);`,
+      )
       yield* tx.run(
         `CREATE INDEX \`message_session_time_created_id_idx\` ON \`message\` (\`session_id\`,\`time_created\`,\`id\`);`,
       )

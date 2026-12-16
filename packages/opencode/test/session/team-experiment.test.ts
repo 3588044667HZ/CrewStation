@@ -33,6 +33,10 @@ describe("session.team-experiment", () => {
       { type: "team.control", parentSessionID: "root-a", op: "restore" },
       { type: "team.board", rootSessionID: "root-a", action: "create", status: "pending" },
       { type: "team.board", rootSessionID: "root-a", action: "update", status: "completed" },
+      { type: "team.artifact", rootSessionID: "root-a", action: "create", artifactID: "art_1", version: 1, derivedFrom: 0 },
+      { type: "team.artifact", rootSessionID: "root-a", action: "publish", artifactID: "art_1", version: 2 },
+      { type: "team.artifact", rootSessionID: "root-a", action: "create", artifactID: "art_2", version: 1, derivedFrom: 1 },
+      { type: "team.artifact", rootSessionID: "root-a", action: "retract", artifactID: "art_1", version: 2 },
     ])
 
     const rootA = summary.sessions.find((item) => item.rootSessionID === "root-a")
@@ -50,6 +54,10 @@ describe("session.team-experiment", () => {
       teamRestores: 1,
       taskBoardOps: 2,
       taskBoardCompleted: 1,
+      artifactOps: 4,
+      artifactVersions: 3,
+      artifactRetractions: 1,
+      derivedArtifacts: 1,
     })
     const rootB = summary.sessions.find((item) => item.rootSessionID === "root-b")
     expect(rootB).toMatchObject({

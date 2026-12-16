@@ -24,11 +24,13 @@ import { ContextTool } from "./context"
 import { DispatchTool } from "./dispatch"
 import { TeamTool } from "./team"
 import { TeamTaskTool } from "./team_task"
+import { ArtifactTool } from "./artifact"
 import { AgentSendTool } from "./agent-send"
 import { AgentInboxTool } from "./agent-inbox"
 import { BlackboardTool } from "./blackboard"
 import { Blackboard } from "@/session/blackboard"
 import { TeamTask } from "@/session/team-task"
+import { TeamArtifact } from "@/session/team-artifact"
 import { Mailbox } from "@/session/mailbox"
 import { SessionLedger } from "@/session/ledger"
 import { Database } from "@crewstation/core/database/database"
@@ -132,6 +134,7 @@ const layer = Layer.effect(
     const dispatch = flags.experimentalAgentTeams ? yield* DispatchTool : undefined
     const team = flags.experimentalAgentTeams ? yield* TeamTool : undefined
     const teamTask = flags.experimentalAgentTeams ? yield* TeamTaskTool : undefined
+    const artifact = flags.experimentalAgentTeams ? yield* ArtifactTool : undefined
     const agentSend = flags.experimentalAgentTeams ? yield* AgentSendTool : undefined
     const agentInbox = flags.experimentalAgentTeams ? yield* AgentInboxTool : undefined
     const blackboard = flags.experimentalAgentTeams ? yield* BlackboardTool : undefined
@@ -289,6 +292,7 @@ const layer = Layer.effect(
           ...(dispatch ? { dispatch: Tool.init(dispatch) } : {}),
           ...(team ? { team: Tool.init(team) } : {}),
           ...(teamTask ? { team_task: Tool.init(teamTask) } : {}),
+          ...(artifact ? { artifact: Tool.init(artifact) } : {}),
           ...(agentSend ? { agent_send: Tool.init(agentSend) } : {}),
           ...(agentInbox ? { agent_inbox: Tool.init(agentInbox) } : {}),
           ...(blackboard ? { blackboard: Tool.init(blackboard) } : {}),
@@ -323,6 +327,7 @@ const layer = Layer.effect(
           ...(tool.dispatch ? [tool.dispatch] : []),
           ...(tool.team ? [tool.team] : []),
           ...(tool.team_task ? [tool.team_task] : []),
+          ...(tool.artifact ? [tool.artifact] : []),
           ...(tool.agent_send ? [tool.agent_send] : []),
           ...(tool.agent_inbox ? [tool.agent_inbox] : []),
           ...(tool.blackboard ? [tool.blackboard] : []),
@@ -552,6 +557,7 @@ export const node = LayerNode.make({
     Permission.node,
     Blackboard.node,
     TeamTask.node,
+    TeamArtifact.node,
     Mailbox.node,
     SessionLedger.node,
     BackgroundJob.node,

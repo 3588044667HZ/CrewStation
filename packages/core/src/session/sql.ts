@@ -227,6 +227,49 @@ export const TeamTaskTable = sqliteTable(
   ],
 )
 
+export type TeamArtifactRef = {
+  id: string
+  version: number
+}
+
+export const TeamArtifactTable = sqliteTable(
+  "team_artifact",
+  {
+    root_session_id: text().$type<SessionSchema.ID>().notNull(),
+    id: text().notNull(),
+    title: text().notNull(),
+    author_session_id: text().$type<SessionSchema.ID>(),
+    author_agent: text(),
+    derived_from: text({ mode: "json" }).$type<TeamArtifactRef[]>().notNull(),
+    current_version: integer().notNull(),
+    retracted_at: integer(),
+    retracted_reason: text(),
+    ...Timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.root_session_id, table.id] }),
+    index("idx_team_artifact_root").on(table.root_session_id, table.time_created),
+  ],
+)
+
+export const TeamArtifactVersionTable = sqliteTable(
+  "team_artifact_version",
+  {
+    root_session_id: text().$type<SessionSchema.ID>().notNull(),
+    artifact_id: text().notNull(),
+    version: integer().notNull(),
+    content: text().notNull(),
+    note: text(),
+    author_session_id: text().$type<SessionSchema.ID>(),
+    author_agent: text(),
+    time_created: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.root_session_id, table.artifact_id, table.version] }),
+    index("idx_team_artifact_version_artifact").on(table.root_session_id, table.artifact_id, table.version),
+  ],
+)
+
 export const SessionContextEpochTable = sqliteTable("session_context_epoch", {
   session_id: text()
     .$type<SessionSchema.ID>()

@@ -24,7 +24,15 @@ import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
-import { AgentMessageTable, BlackboardTable, PartTable, SessionTable, TeamTaskTable } from "@crewstation/core/session/sql"
+import {
+  AgentMessageTable,
+  BlackboardTable,
+  PartTable,
+  SessionTable,
+  TeamArtifactTable,
+  TeamArtifactVersionTable,
+  TeamTaskTable,
+} from "@crewstation/core/session/sql"
 import { ProjectTable } from "@crewstation/core/project/sql"
 import { MessageV2 } from "./message-v2"
 import { SessionLedger } from "./ledger"
@@ -626,6 +634,12 @@ const layer: Layer.Layer<
         // owns these rows (child removals see a different root_session_id).
         yield* db.delete(BlackboardTable).where(eq(BlackboardTable.root_session_id, sessionID)).run().pipe(Effect.orDie)
         yield* db.delete(TeamTaskTable).where(eq(TeamTaskTable.root_session_id, sessionID)).run().pipe(Effect.orDie)
+        yield* db
+          .delete(TeamArtifactVersionTable)
+          .where(eq(TeamArtifactVersionTable.root_session_id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* db.delete(TeamArtifactTable).where(eq(TeamArtifactTable.root_session_id, sessionID)).run().pipe(Effect.orDie)
         yield* db.delete(AgentMessageTable).where(eq(AgentMessageTable.root_session_id, sessionID)).run().pipe(Effect.orDie)
 
         yield* events.publish(SessionV1.Event.Deleted, { sessionID, info: session })

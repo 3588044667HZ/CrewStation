@@ -56,6 +56,10 @@ export type SessionSummary = {
   taskBoardCompleted: number
   teamArchives: number
   teamRestores: number
+  artifactOps: number
+  artifactVersions: number
+  artifactRetractions: number
+  derivedArtifacts: number
 }
 
 export function summarize(events: readonly ExperimentEvent[]) {
@@ -80,6 +84,10 @@ export function summarize(events: readonly ExperimentEvent[]) {
       taskBoardCompleted: 0,
       teamArchives: 0,
       teamRestores: 0,
+      artifactOps: 0,
+      artifactVersions: 0,
+      artifactRetractions: 0,
+      derivedArtifacts: 0,
     }
     sessions.set(id, created)
     return created
@@ -138,6 +146,16 @@ export function summarize(events: readonly ExperimentEvent[]) {
       const summary = ensure(event.rootSessionID)
       summary.taskBoardOps += 1
       if (event.status === "completed") summary.taskBoardCompleted += 1
+      continue
+    }
+    if (event.type === "team.artifact" && typeof event.rootSessionID === "string") {
+      const summary = ensure(event.rootSessionID)
+      summary.artifactOps += 1
+      if (event.action === "create") summary.artifactVersions += 1
+      if (event.action === "publish") summary.artifactVersions += 1
+      if (event.action === "retract") summary.artifactRetractions += 1
+      if (event.action === "create" && typeof event.derivedFrom === "number" && event.derivedFrom > 0)
+        summary.derivedArtifacts += 1
     }
   }
 
@@ -160,6 +178,10 @@ export function summarize(events: readonly ExperimentEvent[]) {
       taskBoardCompleted: list.reduce((sum, item) => sum + item.taskBoardCompleted, 0),
       teamArchives: list.reduce((sum, item) => sum + item.teamArchives, 0),
       teamRestores: list.reduce((sum, item) => sum + item.teamRestores, 0),
+      artifactOps: list.reduce((sum, item) => sum + item.artifactOps, 0),
+      artifactVersions: list.reduce((sum, item) => sum + item.artifactVersions, 0),
+      artifactRetractions: list.reduce((sum, item) => sum + item.artifactRetractions, 0),
+      derivedArtifacts: list.reduce((sum, item) => sum + item.derivedArtifacts, 0),
     },
   }
 }
