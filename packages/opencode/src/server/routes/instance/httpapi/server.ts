@@ -42,6 +42,7 @@ import { SessionSummary } from "@/session/summary"
 import { Todo } from "@/session/todo"
 import { Blackboard } from "@/session/blackboard"
 import { Mailbox } from "@/session/mailbox"
+import { TeamTask } from "@/session/team-task"
 import { SessionShare } from "@/share/session"
 import { ShareNext } from "@/share/share-next"
 import { Skill } from "@/skill"
@@ -237,6 +238,7 @@ const app = LayerNode.group([
   Todo.node,
   Blackboard.node,
   Mailbox.node,
+  TeamTask.node,
   Session.node,
   SessionProjector.node,
   SessionStatus.node,

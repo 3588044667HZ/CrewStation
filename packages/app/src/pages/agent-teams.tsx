@@ -1,7 +1,7 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { Splash } from "@crewstation/ui/logo"
 import { For, Show, createEffect, createMemo, createResource, onCleanup } from "solid-js"
-import { BlackboardPanel, PeerInboxPanel, TeamPanel } from "@/components/agent-teams-panels"
+import { BlackboardPanel, PeerInboxPanel, TaskListPanel, TeamPanel } from "@/components/agent-teams-panels"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { useServer } from "@/context/server"
@@ -16,25 +16,37 @@ import {
   type AgentTeamsView,
 } from "@/utils/session-route"
 
-const tabKeys: Record<AgentTeamsView, "agentTeams.tab.blackboard" | "agentTeams.tab.inbox" | "agentTeams.tab.team"> = {
+const tabKeys: Record<
+  AgentTeamsView,
+  "agentTeams.tab.blackboard" | "agentTeams.tab.inbox" | "agentTeams.tab.team" | "agentTeams.tab.task_list"
+> = {
   blackboard: "agentTeams.tab.blackboard",
   inbox: "agentTeams.tab.inbox",
   team: "agentTeams.tab.team",
+  task_list: "agentTeams.tab.task_list",
 }
 
-const titleKeys: Record<AgentTeamsView, "dialog.blackboard.title" | "dialog.peerInbox.title" | "dialog.team.title"> = {
+const titleKeys: Record<
+  AgentTeamsView,
+  "dialog.blackboard.title" | "dialog.peerInbox.title" | "dialog.team.title" | "dialog.teamTasks.title"
+> = {
   blackboard: "dialog.blackboard.title",
   inbox: "dialog.peerInbox.title",
   team: "dialog.team.title",
+  task_list: "dialog.teamTasks.title",
 }
 
 const descriptionKeys: Record<
   AgentTeamsView,
-  "dialog.blackboard.description" | "dialog.peerInbox.description" | "dialog.team.description"
+  | "dialog.blackboard.description"
+  | "dialog.peerInbox.description"
+  | "dialog.team.description"
+  | "dialog.teamTasks.description"
 > = {
   blackboard: "dialog.blackboard.description",
   inbox: "dialog.peerInbox.description",
   team: "dialog.team.description",
+  task_list: "dialog.teamTasks.description",
 }
 
 /**
@@ -182,6 +194,9 @@ function AgentTeamsView(props: { sessionID: string; title: () => string | undefi
         </Show>
         <Show when={view() === "team"}>
           <TeamPanel sessionID={props.sessionID} onOpen={openMember} />
+        </Show>
+        <Show when={view() === "task_list"}>
+          <TaskListPanel sessionID={props.sessionID} />
         </Show>
       </div>
     </>

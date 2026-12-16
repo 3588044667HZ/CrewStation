@@ -246,6 +246,8 @@ import type {
   SessionStatusResponses,
   SessionSummarizeErrors,
   SessionSummarizeResponses,
+  SessionTasksErrors,
+  SessionTasksResponses,
   SessionTodoErrors,
   SessionTodoResponses,
   SessionUnrevertErrors,
@@ -4844,6 +4846,38 @@ export class Session2 extends HeyApiClient {
     )
     return (options?.client ?? this.client).get<SessionInboxResponses, SessionInboxErrors, ThrowOnError>({
       url: "/session/{sessionID}/inbox",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get session team tasks
+   *
+   * List shared team tasks for the session tree (rooted at the top-level ancestor session).
+   */
+  public tasks<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<SessionTasksResponses, SessionTasksErrors, ThrowOnError>({
+      url: "/session/{sessionID}/tasks",
       ...options,
       ...params,
     })

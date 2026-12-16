@@ -344,6 +344,13 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       )
       return
     }
+    if (view === "task_list") {
+      void openDialog(
+        () => import("@/components/dialog-task-list"),
+        (x) => dialog.show(() => <x.DialogTaskList sessionID={id} />),
+      )
+      return
+    }
     void openDialog(
       () => import("@/components/dialog-team"),
       (x) => dialog.show(() => <x.DialogTeam sessionID={id} />),

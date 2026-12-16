@@ -6,7 +6,7 @@ export function sessionHref(server: ServerConnection.Key, sessionID: string) {
   return `/server/${base64Encode(server)}/session/${sessionID}`
 }
 
-export const agentTeamsViews = ["blackboard", "inbox", "team"] as const
+export const agentTeamsViews = ["blackboard", "inbox", "team", "task_list"] as const
 export type AgentTeamsView = (typeof agentTeamsViews)[number]
 
 export function isAgentTeamsView(value: string | undefined): value is AgentTeamsView {

@@ -16,6 +16,7 @@ import { SessionSummary } from "@/session/summary"
 import { Todo } from "@/session/todo"
 import { Blackboard } from "@/session/blackboard"
 import { Mailbox } from "@/session/mailbox"
+import { TeamTask } from "@/session/team-task"
 import { MessageID, PartID, SessionID } from "@/session/schema"
 import { NamedError } from "@crewstation/core/util/error"
 import { Cause, Effect, Option, Schema, Scope } from "effect"
@@ -62,6 +63,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
     const todoSvc = yield* Todo.Service
     const blackboard = yield* Blackboard.Service
     const inbox = yield* Mailbox.Service
+    const teamTasks = yield* TeamTask.Service
     const summary = yield* SessionSummary.Service
     const events = yield* EventV2Bridge.Service
     const scope = yield* Scope.Scope
@@ -116,6 +118,13 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       return yield* inbox
         .list({ sessionID: ctx.params.sessionID, unreadOnly: ctx.query.unread === true, limit: ctx.query.limit })
         .pipe(Effect.orDie)
+    })
+
+    const taskList = Effect.fn("SessionHttpApi.tasks")(function* (ctx: {
+      params: { sessionID: SessionID }
+    }) {
+      yield* requireSession(ctx.params.sessionID)
+      return yield* teamTasks.list({ sessionID: ctx.params.sessionID }).pipe(Effect.orDie)
     })
 
     const diff = Effect.fn("SessionHttpApi.diff")(function* (ctx: {
@@ -440,6 +449,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       .handle("todo", todo)
       .handle("blackboard", blackboardList)
       .handle("inbox", inboxList)
+      .handle("tasks", taskList)
       .handle("diff", diff)
       .handle("messages", messages)
       .handle("message", message)

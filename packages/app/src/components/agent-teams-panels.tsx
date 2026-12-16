@@ -9,6 +9,7 @@ import {
   type PeerInboxMessage,
   type SessionStatusLike,
   type TeamChild,
+  type TeamTaskRow,
 } from "@/utils/agent-teams"
 import { formatElapsedTime } from "@/utils/time"
 
@@ -106,6 +107,89 @@ export const PeerInboxPanel: Component<{ sessionID: string }> = (props) => {
                 </span>
               </div>
               <pre class="text-12-regular whitespace-pre-wrap break-words max-h-64 overflow-y-auto">{message.body}</pre>
+            </div>
+          )}
+        </For>
+      </Show>
+    </div>
+  )
+}
+
+const taskStatusKeys = {
+  pending: "agentTeams.task.status.pending",
+  in_progress: "agentTeams.task.status.in_progress",
+  completed: "agentTeams.task.status.completed",
+} as const
+
+const taskStatusDot: Record<TeamTaskRow["status"], string> = {
+  pending: "bg-icon-weak-base",
+  in_progress: "bg-icon-warning-base animate-pulse",
+  completed: "bg-icon-success-base",
+}
+
+export const TaskListPanel: Component<{ sessionID: string }> = (props) => {
+  const sdk = useSDK()
+  const language = useLanguage()
+  const [tasks, { refetch }] = createResource(
+    () => props.sessionID,
+    async (sessionID): Promise<TeamTaskRow[]> => {
+      const result = await sdk().client.session.tasks({ sessionID })
+      return result.data ?? []
+    },
+  )
+  const [board, setBoard] = createStore<{ rows: TeamTaskRow[] }>({ rows: [] })
+  createEffect(() => {
+    if (tasks.error) return
+    const data = tasks()
+    if (!data) return
+    setBoard("rows", reconcile(data, { key: "id" }))
+  })
+  createPanelPoll(() => void refetch())
+
+  return (
+    <div class="flex flex-col gap-2">
+      <Show
+        when={board.rows.length}
+        fallback={
+          <div class="text-13-regular text-text-weak py-8 text-center">{language.t("dialog.teamTasks.empty")}</div>
+        }
+      >
+        <For each={board.rows}>
+          {(task) => (
+            <div class="flex flex-col gap-1.5 rounded-md border border-border-weak-base p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-13-medium truncate">{task.subject}</span>
+                <span class="flex items-center gap-1.5 text-11-regular text-text-weak shrink-0">
+                  <span class={`size-1.5 rounded-full shrink-0 ${taskStatusDot[task.status]}`} />
+                  {language.t(taskStatusKeys[task.status])}
+                </span>
+              </div>
+              <Show when={task.description}>
+                <pre class="text-12-regular whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                  {task.description}
+                </pre>
+              </Show>
+              <div class="flex flex-wrap gap-x-3 gap-y-1 text-11-regular text-text-weak">
+                <Show when={task.owner}>
+                  <span>
+                    {language.t("agentTeams.task.owner")}: {task.owner}
+                  </span>
+                </Show>
+                <span class="text-text-weaker">{language.t("agentTeams.task.version", { version: task.version })}</span>
+                <Show when={task.blockedBy.length}>
+                  <span>
+                    {language.t("agentTeams.task.blockedBy")}: {task.blockedBy.join(", ")}
+                  </span>
+                </Show>
+              </div>
+              <Show when={task.evidence}>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-11-regular text-text-weaker">{language.t("agentTeams.task.evidence")}</span>
+                  <pre class="text-12-regular whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                    {task.evidence}
+                  </pre>
+                </div>
+              </Show>
             </div>
           )}
         </For>

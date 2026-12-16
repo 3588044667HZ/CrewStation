@@ -103,6 +103,21 @@ export const InboxQuery = Schema.Struct({
   unread: Schema.optional(QueryBoolean),
   limit: Schema.optional(Schema.NumberFromString),
 })
+export const TeamTaskItem = Schema.Struct({
+  rootSessionID: SessionID,
+  id: Schema.String,
+  subject: Schema.String,
+  description: Schema.String,
+  status: Schema.Literals(["pending", "in_progress", "completed"]),
+  owner: Schema.optional(Schema.String),
+  blockedBy: Schema.Array(Schema.String),
+  evidence: Schema.optional(Schema.String),
+  version: Schema.Number,
+  authorSessionID: Schema.optional(SessionID),
+  authorAgent: Schema.optional(Schema.String),
+  timeCreated: Schema.Number,
+  timeUpdated: Schema.Number,
+})
 
 export const SessionPaths = {
   list: root,
@@ -112,6 +127,7 @@ export const SessionPaths = {
   todo: `${root}/:sessionID/todo`,
   blackboard: `${root}/:sessionID/blackboard`,
   inbox: `${root}/:sessionID/inbox`,
+  tasks: `${root}/:sessionID/tasks`,
   diff: `${root}/:sessionID/diff`,
   messages: `${root}/:sessionID/message`,
   message: `${root}/:sessionID/message/:messageID`,
@@ -496,6 +512,18 @@ export const SessionApi = HttpApi.make("session")
             identifier: "session.inbox",
             summary: "Get session peer inbox",
             description: "List peer messages delivered to the session within its session tree.",
+          }),
+        ),
+        HttpApiEndpoint.get("tasks", SessionPaths.tasks, {
+          params: { sessionID: SessionID },
+          query: WorkspaceRoutingQuery,
+          success: described(Schema.Array(TeamTaskItem), "Team tasks"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.tasks",
+            summary: "Get session team tasks",
+            description: "List shared team tasks for the session tree (rooted at the top-level ancestor session).",
           }),
         ),
       )

@@ -11463,6 +11463,54 @@ export type SessionInboxResponses = {
 
 export type SessionInboxResponse = SessionInboxResponses[keyof SessionInboxResponses]
 
+export type SessionTasksData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/tasks"
+}
+
+export type SessionTasksErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type SessionTasksError = SessionTasksErrors[keyof SessionTasksErrors]
+
+export type SessionTasksResponses = {
+  /**
+   * Team tasks
+   */
+  200: Array<{
+    rootSessionID: string
+    id: string
+    subject: string
+    description: string
+    status: "pending" | "in_progress" | "completed"
+    owner?: string
+    blockedBy: Array<string>
+    evidence?: string
+    version: number
+    authorSessionID?: string
+    authorAgent?: string
+    timeCreated: number
+    timeUpdated: number
+  }>
+}
+
+export type SessionTasksResponse = SessionTasksResponses[keyof SessionTasksResponses]
+
 export type SyncStartData = {
   body?: never
   path?: never

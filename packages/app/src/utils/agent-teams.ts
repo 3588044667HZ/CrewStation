@@ -15,6 +15,17 @@ export type PeerInboxMessage = {
   hop: number | string
 }
 
+export type TeamTaskRow = {
+  id: string
+  subject: string
+  description: string
+  status: "pending" | "in_progress" | "completed"
+  owner?: string
+  blockedBy: string[]
+  evidence?: string
+  version: number
+}
+
 export type TeamChild = {
   id: string
   title: string

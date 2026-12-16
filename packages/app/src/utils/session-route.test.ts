@@ -58,6 +58,7 @@ describe("session routes", () => {
     expect(isAgentTeamsView("blackboard")).toBe(true)
     expect(isAgentTeamsView("inbox")).toBe(true)
     expect(isAgentTeamsView("team")).toBe(true)
+    expect(isAgentTeamsView("task_list")).toBe(true)
     expect(isAgentTeamsView(undefined)).toBe(false)
     expect(isAgentTeamsView("review")).toBe(false)
   })
