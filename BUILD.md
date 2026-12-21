@@ -189,3 +189,9 @@
 | 2026-12-16 12:46 | 261216-1246-2d14af9-dirty | 2d14af9 | 未提交改动 | 261216-1246-2d14af9-dirty | 261216-1246-2d14af9-dirty |
 | 2026-12-16 13:26 | agent-team-feedback-fixes-manual | 2d14af9 | fix(team): detached background notifications/watchdog with retry; default-hide inactive members in team status; task board owner validation and lifecycle reconciliation; fix(core): settle process exit after stdout-drain grace | 未构建 | 未构建 |
 | 2026-12-16 13:34 | windows-gradle-no-daemon-manual | 2d14af9 | feat(shell): default Windows Gradle commands to GRADLE_OPTS=-Dorg.gradle.daemon=false and add Windows Gradle prompt guidance | 未构建 | 未构建 |
+| 2026-12-16 13:38 | 261216-1338-c503931-dirty | c503931 | fix(shell): avoid Windows pipe hangs and default Gradle to no-daemon; fix(team): harden background notifications and task lifecycle; feat(team): add task list view to agent teams panel | 261216-1338-c503931-dirty | 261216-1338-c503931-dirty |
+| 2026-12-16 23:07 | agent-team-feedback2-manual | c503931 | feat(team): add dispatch minimal example and resource/budget/blackboard guidance; preserve head and tail in team_update; show tool input summary in team status | 未构建 | 未构建 |
+| 2026-12-16 23:17 | 261216-2317-c503931-dirty | c503931 | 未提交改动 | 261216-2317-c503931-dirty | 261216-2317-c503931-dirty |
+| 2026-12-18 16:07 | powershell-compat-manual | c503931 | feat(shell): harden PowerShell 5.1/7 prompt guardrails and add PowerShell 5.1 incompatibility preflight; docs: record PowerShell compatibility behavior | 未构建 | 未构建 |
+| 2026-12-18 16:49 | shell-select-prompt-ui-manual | c503931 | feat(app): expose available shell selector and per-shell prompt editor in settings; feat(config): add shell_prompt map; feat(shell): append configured prompt instructions | 未构建 | 未构建 |
+| 2026-12-21 13:12 | 261221-1312-c503931-dirty | c503931 | 未提交改动 | 261221-1312-c503931-dirty | 261221-1312-c503931-dirty |
