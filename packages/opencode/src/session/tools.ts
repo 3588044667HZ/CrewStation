@@ -392,7 +392,12 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   }
 
   const activated = ToolActivation.active(input.session.id)
-  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolIDs(tools, catalog.active, catalog.hidden, activated) }
+  const activeToolList = () => {
+    const execution = new Set(catalog.execution.map((item) => item.id))
+    const visible = [...catalog.active, ...Object.keys(tools).filter((id) => !execution.has(id))]
+    return activeToolIDs(tools, visible, catalog.hidden, activated)
+  }
+  if (flags.experimentalCodeMode) return { tools, activeTools: activeToolList() }
 
   for (const [key, entry] of Object.entries(yield* mcp.tools())) {
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
@@ -496,7 +501,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     tools[key] = item
   }
 
-  return { tools, activeTools: activeToolIDs(tools, catalog.active, catalog.hidden, activated) }
+  return { tools, activeTools: activeToolList() }
 })
 
 // 展示与执行共用同一注册表，但可见性不同：execution 含隐藏工具用于调用解析，

@@ -37,7 +37,14 @@ const model = {
 
 function fakeMcp() {
   return MCP.Service.of({
-    tools: () => Effect.succeed({}),
+    tools: () =>
+      Effect.succeed({
+        selsnap_ping: {
+          def: { name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } },
+          client: {},
+          timeout: 1000,
+        },
+      } as never),
     clients: () => Effect.succeed({}),
   } as Partial<MCP.Interface> as MCP.Interface)
 }
@@ -163,5 +170,22 @@ it.effect("preserves running tool start time across metadata updates", () =>
     if (state.state.status === "running") {
       expect(state.state.time.start).toBe(100)
     }
+  }),
+)
+
+it.effect("exposes MCP tools in activeTools", () =>
+  Effect.gen(function* () {
+    const { tools, activeTools } = yield* SessionTools.resolve({
+      agent,
+      model,
+      session: { id: sessionID, permission: [] } as unknown as Session.Info,
+      processor: { message: { id: messageID } } as never,
+      bypassAgentCheck: false,
+      messages: [],
+      promptOps: {} as never,
+    })
+
+    expect(tools.selsnap_ping).toBeDefined()
+    expect(activeTools).toContain("selsnap_ping")
   }),
 )
