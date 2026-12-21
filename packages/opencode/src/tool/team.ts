@@ -15,18 +15,26 @@ import { TeamExperiment } from "../session/team-experiment"
 const id = "team"
 const MAX_MEMBERS = 32
 const MAX_OUTPUT_BYTES = 2048
+const MAX_WAIT_OUTPUT_BYTES = 6144
 const MAX_LAST_TEXT = 500
+const DEFAULT_WAIT_TIMEOUT_MS = 60_000
+const MAX_WAIT_TIMEOUT_MS = 600_000
 const TRUNCATED = "\n<!-- truncated -->"
 
 export const Parameters = Schema.Struct({
-  op: Schema.Literals(["status", "stop", "archive", "restore"]).annotate({
-    description: '"status" lists active members; "stop" cancels members; "archive" hides an idle member; "restore" makes an archived member active again',
+  op: Schema.Literals(["status", "wait", "stop", "archive", "restore"]).annotate({
+    description:
+      '"status" lists active members; "wait" blocks until active members settle or timeout; "stop" cancels members; "archive" hides an idle member; "restore" makes an archived member active again',
   }),
   session_id: Schema.optional(Schema.String).annotate({
-    description: "op=stop/archive/restore: the member session. op=status: the descendant to add a detail block for",
+    description:
+      "op=stop/archive/restore: the member session. op=status: the descendant to add a detail block for. op=wait: wait for this descendant only",
   }),
   all: Schema.optional(Schema.Boolean).annotate({
     description: "op=status: include inactive/completed members; op=stop: stop every descendant of this session",
+  }),
+  timeout_ms: Schema.optional(Schema.Number).annotate({
+    description: `op=wait: maximum time to block in milliseconds (default ${DEFAULT_WAIT_TIMEOUT_MS}, max ${MAX_WAIT_TIMEOUT_MS})`,
   }),
 })
 
@@ -183,6 +191,89 @@ export const TeamTool = Tool.define(
       }
     })
 
+    const waitOp = Effect.fn("TeamTool.wait")(function* (
+      params: Schema.Schema.Type<typeof Parameters>,
+      ctx: Tool.Context,
+    ) {
+      const requested = params.timeout_ms ?? DEFAULT_WAIT_TIMEOUT_MS
+      if (!Number.isFinite(requested) || requested < 0)
+        return yield* Effect.fail(new Error("team wait timeout_ms must be a non-negative number"))
+      const timeout = Math.min(Math.floor(requested), MAX_WAIT_TIMEOUT_MS)
+      const started = Date.now()
+      const deadline = started + timeout
+
+      let detail: Session.Info | undefined
+      if (params.session_id !== undefined) {
+        if (!(yield* isDescendant(params.session_id, ctx.sessionID)))
+          return yield* Effect.fail(new Error("team wait session_id must be a descendant of this session"))
+        detail = yield* getSession(SessionID.make(params.session_id))
+        if (!detail) return yield* Effect.fail(new Error(`Unknown session: ${params.session_id}`))
+      }
+
+      const children = (yield* sessions.children(ctx.sessionID)).filter((child) => child.time.archived === undefined)
+      const candidates = detail ? [detail] : children
+      const active: Session.Info[] = []
+      if (detail) {
+        active.push(detail)
+      } else {
+        for (const child of candidates) {
+          const job = yield* background.get(child.id)
+          if (job) {
+            if (job.status === "running") active.push(child)
+            continue
+          }
+          const state = yield* status.get(child.id)
+          if (state.type !== "idle") active.push(child)
+        }
+      }
+      const targets = active.slice(0, MAX_MEMBERS)
+      const results = yield* Effect.forEach(
+        targets,
+        (member) =>
+          Effect.gen(function* () {
+            const job = yield* background.get(member.id)
+            if (!job) {
+              if (timeout <= 0) return { member, timedOut: true }
+              while (Date.now() < deadline) {
+                const state = yield* status.get(member.id)
+                if (state.type === "idle") return { member, timedOut: false }
+                yield* Effect.sleep("250 millis")
+              }
+              return { member, timedOut: true }
+            }
+            if (job.status !== "running") return { member, timedOut: false }
+            const waited = yield* background.wait({ id: member.id, timeout: Math.max(0, deadline - Date.now()) })
+            return { member, timedOut: waited.timedOut }
+          }),
+        { concurrency: "unbounded" },
+      )
+
+      const now = Date.now()
+      const pending = yield* permissions.list()
+      const lines = yield* Effect.forEach(results, (result) => renderMemberLine(result.member, pending, now))
+      const running = lines.filter((line) => line.state === "running").length
+      const settled = results.filter((result) => !result.timedOut).length
+      const state = results.length === 0 ? "idle" : settled === results.length ? "completed" : "timeout"
+      const details = yield* Effect.forEach(results, (result) => {
+        if (result.timedOut && params.session_id === undefined) return Effect.succeed([] as string[])
+        return renderMemberDetail(result.member, pending).pipe(Effect.map((item) => item as string[]))
+      })
+      const output = cap(
+        [
+          `<team_wait state="${state}" waited="${results.length}" settled="${settled}" running="${running}" elapsed="${duration(now - started)}" timeout_ms="${timeout}">`,
+          ...lines.map((line) => line.text),
+          ...details.flat(),
+          "</team_wait>",
+        ].join("\n"),
+        MAX_WAIT_OUTPUT_BYTES,
+      )
+      return {
+        title: `team wait (${results.length} members, ${state})`,
+        metadata: { waited: results.length, settled, running, state, timeoutMs: timeout, elapsedMs: now - started },
+        output,
+      }
+    })
+
     const stopOne = (sessionID: SessionID) =>
       Effect.gen(function* () {
         yield* runState.cancel(sessionID)
@@ -288,6 +379,8 @@ export const TeamTool = Tool.define(
       const result =
         params.op === "status"
           ? yield* statusOp(params, ctx)
+          : params.op === "wait"
+            ? yield* waitOp(params, ctx)
           : params.op === "stop"
             ? yield* stopOp(params, ctx)
             : yield* targetOp(params, ctx)
@@ -297,6 +390,7 @@ export const TeamTool = Tool.define(
         op: params.op,
         ...(params.session_id === undefined ? {} : { targetSessionID: params.session_id }),
         ...(params.all === undefined ? {} : { all: params.all }),
+        ...(params.timeout_ms === undefined ? {} : { timeoutMs: params.timeout_ms }),
       })
       return result
     })

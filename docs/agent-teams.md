@@ -110,6 +110,7 @@ watchdog 状态在进程内（`watchdogFirstSeen`、`watchdogNotifiedAsks`、`wa
 - `op=status`：最多 32 个直接成员/后代；输出 ≤2KB；默认只列 running 成员（`all: true` 显示全部，header 带 `hidden` 计数）。
 - 每行包含 state、activity、quiet、waiting_permission、tokens、cache_tokens、elapsed；当前为工具调用时增加截断的 `tool_input` 摘要（如 shell 命令）。
 - `session_id` 加详情块：最后文本、pending 权限、最后一次工具调用（含 `input` 摘要）。
+- `op=wait`：阻塞等待活动直接成员完成或 `timeout_ms`（默认 60000，最大 600000）超时；可传 `session_id` 只等一个后代；返回成员最终状态与详情块（≤6KB）。需要同步结果时优先用默认 `join` dispatch，已 background 成员用 `wait` 或等 `<team_update>`，禁止用 shell `sleep`/`Start-Sleep` + 重复 `status` 轮询。
 - `op=stop`：停止单个成员或全部后代；目标必须在调用者 session tree 内。
 - stop 走 `team` 权限 key，并级联取消 background job 与 pending 权限询问。
 

@@ -10,8 +10,8 @@ When NOT to use this tool:
 Usage notes:
 1. Give every member a self-contained prompt. Members start with a fresh context and do not see this conversation.
 2. Prefer named teams configured in `team` when the user maintains a roster; pass `tasks` to override or run an ad-hoc team.
-3. `mode` defaults to `join`, which waits for every member and returns aggregated results including each member's `sessionID`. If a join dispatch is interrupted or aborted, waiting stops but the members keep running detached; their completions are still recorded in your inbox and injected as `<=2KB` `<team_update>` summaries.
-4. `mode: "background"` returns immediately. When each member finishes (completed or error), a compact `<=2KB` `<team_update>` summary is recorded in your inbox and injected into this session; the full result stays in the member's session and can be read later via its `task_id`. Then work on non-overlapping tasks.
+3. `mode` defaults to `join`, which waits for every member and returns aggregated results including each member's `sessionID`. Use the default `join` whenever you need the results in this turn. If a join dispatch is interrupted or aborted, waiting stops but the members keep running detached; their completions are still recorded in your inbox and injected as `<=2KB` `<team_update>` summaries.
+4. `mode: "background"` returns immediately. When each member finishes (completed or error), a compact `<=2KB` `<team_update>` summary is recorded in your inbox and injected into this session as a queued turn; the full result stays in the member's session and can be read later via its `task_id`. Use background only when you can work on non-overlapping tasks or end your turn, then rely on the completion message. Do NOT wait for background members with shell `sleep`/`Start-Sleep` or repeated `team status` calls; if you truly must block in the current turn, call `team` with `op: "wait"` (optional `timeout_ms`).
 5. `concurrency` caps how many members run at once (default 4). Keep it conservative; members consume tokens concurrently.
 6. To continue a member's session later, pass its `sessionID` as `task_id` to the Task tool, or pass `task_id` on a member here to resume that session. Resuming a member that is still running appends the next prompt after its current turn.
 7. A member is a subagent and cannot itself dispatch unless explicitly permitted.
@@ -24,7 +24,7 @@ Usage notes:
 14. Write shared contracts and final key conclusions to agreed `blackboard` keys, and require members to update `team_task` with status/owner/evidence before finishing. `<team_update>` summaries are capped at 2KB and may omit content; never make critical conclusions available only in a member's final message.
 15. Set a realistic `budget_tokens` and tell members to run only the verification needed for their workstream, report blockers early, and stop instead of repeatedly retrying expensive builds. The lead must still run an independent end-to-end verification before accepting results.
 
-Minimal example (structured tool arguments; each prompt is a normal string):
+Minimal example (default `join` waits for results; each prompt is a normal string):
 ```json
 {
   "tasks": [
@@ -34,7 +34,6 @@ Minimal example (structured tool arguments; each prompt is a normal string):
       "prompt": "Implement the server endpoint. Use port 5101 and temp dir .tmp/server. Write the API contract to blackboard key team/contract, update your team_task with evidence, then return a concise final brief."
     }
   ],
-  "mode": "background",
   "concurrency": 2,
   "budget_tokens": 1500000
 }

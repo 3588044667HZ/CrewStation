@@ -3,8 +3,9 @@ Inspect and control the team of subagents you dispatched with the `dispatch` too
 Use this to check on background members before they finish and to stop them when they are stuck, looping, or no longer useful.
 
 Usage notes:
-1. `op: "status"` (default scope: your direct child sessions, at most 32 listed) prints one compact line per member with `id`, `agent`, `name`, `state`, `activity`, `quiet`, `waiting_permission`, `tokens`, and `elapsed`. Treat it as an on-demand snapshot, not a polling loop.
-2. Pass `session_id` to add a detail block for one descendant member: the tail of its last text, any pending permission asks, and its last tool.
-3. `op: "stop"` cancels a member and its running job. Pass `session_id` for one target, or `all: true` to stop every descendant (partial results are reported). Give exactly one of the two.
-4. Stopping a member interrupts its pending permission asks, so you do not need to resolve them first.
-5. Members are subagent sessions; stopping applies to any descendant session, not only dispatched members.
+1. `op: "status"` (default scope: your direct child sessions, at most 32 listed) prints one compact line per member with `id`, `agent`, `name`, `state`, `activity`, `quiet`, `waiting_permission`, `tokens`, and `elapsed`. Treat it as an on-demand snapshot, not a polling loop. Never use shell `sleep`/`Start-Sleep` or repeated status calls to wait for background members.
+2. `op: "wait"` blocks until active direct child members settle or `timeout_ms` expires (default 60000, max 600000). Pass `session_id` to wait for one descendant only; omit it to wait for all active members. Returns each member's final state and brief; use this instead of sleep-polling when you must wait in the current turn. If a dispatch runs in `background`, you can also end your turn and let the `<team_update>` completion message wake you.
+3. Pass `session_id` to `op: "status"` to add a detail block for one descendant member: the tail of its last text, any pending permission asks, and its last tool.
+4. `op: "stop"` cancels a member and its running job. Pass `session_id` for one target, or `all: true` to stop every descendant (partial results are reported). Give exactly one of the two.
+5. Stopping a member interrupts its pending permission asks, so you do not need to resolve them first.
+6. Members are subagent sessions; stopping applies to any descendant session, not only dispatched members.

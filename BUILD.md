@@ -195,3 +195,4 @@
 | 2026-12-18 16:07 | powershell-compat-manual | c503931 | feat(shell): harden PowerShell 5.1/7 prompt guardrails and add PowerShell 5.1 incompatibility preflight; docs: record PowerShell compatibility behavior | 未构建 | 未构建 |
 | 2026-12-18 16:49 | shell-select-prompt-ui-manual | c503931 | feat(app): expose available shell selector and per-shell prompt editor in settings; feat(config): add shell_prompt map; feat(shell): append configured prompt instructions | 未构建 | 未构建 |
 | 2026-12-21 13:12 | 261221-1312-c503931-dirty | c503931 | 未提交改动 | 261221-1312-c503931-dirty | 261221-1312-c503931-dirty |
+| 2026-12-21 19:57 | team-wait-and-dispatch-docs-manual | 9191090 | feat(team): add team op=wait (timeout_ms, optional session_id) using BackgroundJob.wait; docs: change dispatch example to default join and forbid sleep polling | 未构建 | 未构建 |

@@ -3,7 +3,7 @@ import { SessionV1 } from "@crewstation/core/v1/session"
 import { Database } from "@crewstation/core/database/database"
 import { LayerNode } from "@crewstation/core/effect/layer-node"
 import { SessionProjector } from "@crewstation/core/session/projector"
-import { Effect, Exit, Fiber, Layer } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect"
 import { Agent } from "../../src/agent/agent"
 import { BackgroundJob } from "@/background/job"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -377,6 +377,79 @@ describe("tool.team", () => {
 
       expect(Buffer.byteLength(result.output, "utf8")).toBeLessThanOrEqual(2048)
       expect(result.output.endsWith("<!-- truncated -->")).toBe(true)
+    }),
+  )
+
+  it.instance("wait times out for a running member and returns after it completes", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const jobs = yield* BackgroundJob.Service
+      const { chat, assistant } = yield* seed()
+      const gate = yield* Deferred.make<void>()
+      const gatedOps: TaskPromptOps = {
+        ...stubOps(),
+        prompt: (input) => Deferred.await(gate).pipe(Effect.as(reply(input, "member finished"))),
+      }
+      const dispatch = yield* DispatchTool
+      const dispatchDef = yield* dispatch.init()
+      yield* dispatchDef.execute(
+        { tasks: [tasks[0]!], mode: "background" },
+        { ...context({ chat, assistant }), extra: { promptOps: gatedOps } },
+      )
+      const target = (yield* sessions.children(chat.id))[0]!
+      yield* pollWithTimeout(
+        Effect.gen(function* () {
+          const job = yield* jobs.get(target.id)
+          return job?.status === "running" ? true : undefined
+        }),
+        "member job never started",
+      )
+
+      const tool = yield* TeamTool
+      const def = yield* tool.init()
+      const timedOut = yield* def.execute({ op: "wait", timeout_ms: 20 }, context({ chat, assistant }))
+      expect(timedOut.output).toContain('<team_wait state="timeout" waited="1" settled="0" running="1"')
+      const runningLine = timedOut.output.split("\n").find((entry) => entry.startsWith(target.id))!
+      expect(runningLine).toContain("state=running")
+
+      yield* Deferred.succeed(gate, undefined)
+      const completed = yield* def.execute(
+        { op: "wait", session_id: target.id, timeout_ms: 2000 },
+        context({ chat, assistant }),
+      )
+      expect(completed.output).toContain('<team_wait state="completed" waited="1" settled="1" running="0"')
+      const completedLine = completed.output.split("\n").find((entry) => entry.startsWith(target.id))!
+      expect(completedLine).toContain("state=completed")
+      expect(completed.output).toContain(`<team_member id="${target.id}">`)
+    }),
+  )
+
+  it.instance("wait returns immediately when there are no active members and does not ask", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TeamTool
+      const def = yield* tool.init()
+      const result = yield* def.execute(
+        { op: "wait", timeout_ms: 5000 },
+        context({ chat, assistant, ask: () => Effect.die(new Error("wait must not ask")) }),
+      )
+      expect(result.output).toContain('<team_wait state="idle" waited="0" settled="0" running="0"')
+    }),
+  )
+
+  it.instance("wait rejects non-descendant targets and invalid timeouts", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const orphan = yield* sessions.create({ title: "orphan" })
+      const tool = yield* TeamTool
+      const def = yield* tool.init()
+      const outside = yield* def
+        .execute({ op: "wait", session_id: orphan.id }, context({ chat, assistant }))
+        .pipe(Effect.exit)
+      expect(Exit.isFailure(outside)).toBe(true)
+      const invalid = yield* def.execute({ op: "wait", timeout_ms: -1 }, context({ chat, assistant })).pipe(Effect.exit)
+      expect(Exit.isFailure(invalid)).toBe(true)
     }),
   )
 
