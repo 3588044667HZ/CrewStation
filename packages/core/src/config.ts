@@ -35,6 +35,9 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   shell: Schema.String.pipe(Schema.optional).annotate({
     description: "Default shell to use for terminal and shell tool execution",
   }),
+  shell_prompt: Schema.Record(Schema.String, Schema.String).pipe(Schema.optional).annotate({
+    description: "Additional shell tool instructions keyed by shell name (bash, powershell, pwsh, cmd)",
+  }),
   model: Schema.String.pipe(Schema.optional).annotate({
     description: "Default model to use when no session or agent model is selected",
   }),

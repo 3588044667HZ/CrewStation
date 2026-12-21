@@ -2008,6 +2008,9 @@ export type AttachmentConfig = {
 export type Config = {
   $schema?: string
   shell?: string
+  shell_prompt?: {
+    [key: string]: string
+  }
   logLevel?: LogLevel
   server?: ServerConfig
   command?: {

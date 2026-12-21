@@ -4,6 +4,7 @@ import { ButtonV2 } from "@crewstation/ui/v2/button-v2"
 import { SelectV2 } from "@crewstation/ui/v2/select-v2"
 import { Switch } from "@crewstation/ui/v2/switch-v2"
 import { TextInputV2 } from "@crewstation/ui/v2/text-input-v2"
+import { TextareaV2 } from "@crewstation/ui/v2/textarea-v2"
 import { useDialog } from "@crewstation/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
@@ -98,26 +99,47 @@ const ShellSetting: Component<{ controller: ShellSettingsController }> = (props)
     }),
   )
   return (
-    <SettingsRowV2
-      title={language.t("settings.general.row.shell.title")}
-      description={language.t("settings.general.row.shell.description")}
-    >
-      <SelectV2
-        appearance="inline"
-        data-action="settings-shell"
-        options={options()}
-        current={options().find((option) => option.value === props.controller.current()) ?? options()[0]}
-        placement="bottom-end"
-        gutter={6}
-        value={(option) => option.id}
-        label={(option) => {
-          if (option.id === "auto") return language.t("settings.general.row.shell.autoDefault")
-          if (!option.terminalOnly) return option.name
-          return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
-        }}
-        onSelect={(option) => option && props.controller.select(option.value)}
-      />
-    </SettingsRowV2>
+    <>
+      <SettingsRowV2
+        title={language.t("settings.general.row.shell.title")}
+        description={language.t("settings.general.row.shell.description")}
+      >
+        <SelectV2
+          appearance="inline"
+          data-action="settings-shell"
+          options={options()}
+          current={options().find((option) => option.value === props.controller.current()) ?? options()[0]}
+          placement="bottom-end"
+          gutter={6}
+          value={(option) => option.id}
+          label={(option) => {
+            if (option.id === "auto") return language.t("settings.general.row.shell.autoDefault")
+            if (!option.terminalOnly) return option.name
+            return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
+          }}
+          onSelect={(option) => option && props.controller.select(option.value)}
+        />
+      </SettingsRowV2>
+      <SettingsRowV2
+        title={language.t("settings.general.row.shellPrompt.title")}
+        description={language.t("settings.general.row.shellPrompt.description", {
+          shell: props.controller.effectiveShell() || "default",
+        })}
+      >
+        <TextareaV2
+          data-action="settings-shell-prompt"
+          rows={4}
+          value={props.controller.prompt()}
+          placeholder={language.t("settings.general.row.shellPrompt.placeholder")}
+          spellcheck={false}
+          autocorrect="off"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-label={language.t("settings.general.row.shellPrompt.title")}
+          onChange={(event) => props.controller.setPrompt(event.currentTarget.value)}
+        />
+      </SettingsRowV2>
+    </>
   )
 }
 

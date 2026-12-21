@@ -339,6 +339,85 @@ export function applyWindowsGradleEnv(input: {
     GRADLE_OPTS: current.trim() ? `${current.trim()} -Dorg.gradle.daemon=false` : "-Dorg.gradle.daemon=false",
   }
 }
+
+export function powershell51Incompatibilities(command: string): string[] {
+  const issues = new Set<string>()
+  let hereEnd: string | null = null
+  for (const line of command.split(/\r?\n/)) {
+    if (hereEnd) {
+      if (line.trim() === hereEnd) hereEnd = null
+      continue
+    }
+    const trimmed = line.trimEnd()
+    if (/(?:^|\s)@'\s*$/.test(trimmed)) {
+      hereEnd = "'@"
+      continue
+    }
+    if (/(?:^|\s)@"\s*$/.test(trimmed)) {
+      hereEnd = '"@'
+      continue
+    }
+    const masked = maskPowerShellLine(line)
+    if (masked.includes("&&") || masked.includes("||"))
+      issues.add("`&&` / `||` are not supported in Windows PowerShell 5.1; use separate calls or `; if ($?) { ... }`")
+    if (masked.includes("<<"))
+      issues.add("bash heredoc `<<` is not supported; use a PowerShell here-string or write a file with Write")
+    if (/\/dev\/null\b/.test(masked))
+      issues.add("`/dev/null` is not PowerShell; use `2>$null` or `| Out-Null`")
+    if (/(^|[;|]\s*)export\s+/.test(masked))
+      issues.add("`export` is bash syntax; use `$env:NAME = \"value\"`")
+    if (/(^|[;|]\s*)source\s+/.test(masked))
+      issues.add("`source` is bash syntax; use `. .\\script.ps1`")
+    if (/(^|[;|]\s*)[A-Za-z_][A-Za-z0-9_]*=[^\s]/.test(masked))
+      issues.add("bash-style `NAME=value` prefix is not supported; use `$env:NAME = \"value\"`")
+  }
+  return [...issues]
+}
+
+function maskPowerShellLine(line: string) {
+  let out = ""
+  let quote: "'" | '"' | null = null
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]
+    const next = line[index + 1]
+    if (quote === "'") {
+      if (char === "'") {
+        if (next === "'") {
+          index++
+          continue
+        }
+        quote = null
+      }
+      out += " "
+      continue
+    }
+    if (quote === '"') {
+      if (char === "`") {
+        index++
+        out += "  "
+        continue
+      }
+      if (char === '"') {
+        if (next === '"') {
+          index++
+          out += "  "
+          continue
+        }
+        quote = null
+      }
+      out += " "
+      continue
+    }
+    if (char === "#") break
+    if (char === "'" || char === '"') {
+      quote = char
+      out += " "
+      continue
+    }
+    out += char
+  }
+  return out
+}
 const parser = lazy(async () => {
   const { Parser } = await import("web-tree-sitter")
   const { default: treeWasm } = await import("web-tree-sitter/tree-sitter.wasm" as string, {
@@ -645,7 +724,8 @@ export const ShellTool = Tool.define(
         const shell = Shell.acceptable(cfg.shell)
         const name = Shell.name(shell)
         const limits = yield* trunc.limits()
-        const prompt = ShellPrompt.render(name, process.platform, limits, defaultTimeoutMs)
+        const customPrompt = cfg.shell_prompt?.[name] ?? cfg.shell_prompt?.[shell]
+        const prompt = ShellPrompt.render(name, process.platform, limits, defaultTimeoutMs, customPrompt)
         yield* Effect.logInfo("shell tool using shell", { shell })
 
         return {
@@ -662,6 +742,18 @@ export const ShellTool = Tool.define(
               }
               const timeout = params.timeout ?? defaultTimeoutMs
               const ps = Shell.ps(shell)
+              if (name === "powershell") {
+                const issues = powershell51Incompatibilities(params.command)
+                if (issues.length > 0) {
+                  throw new Error(
+                    [
+                      "Windows PowerShell 5.1 cannot run this command as written (this shell tool is not bash; each call starts a new process):",
+                      ...issues.map((issue) => `- ${issue}`),
+                      'Rewrite with PowerShell 5.1 syntax, use separate shell calls with `workdir`, or configure a different shell.',
+                    ].join("\n"),
+                  )
+                }
+              }
               const scan = yield* Effect.gen(function* () {
                 const tree = yield* parse(params.command, ps)
                 if (!tree) return

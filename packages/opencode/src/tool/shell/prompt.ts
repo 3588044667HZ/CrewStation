@@ -44,6 +44,10 @@ function powershellNotes(name: string) {
   if (name === "pwsh") {
     return `# PowerShell (7+) shell notes
 - This cross-platform shell supports pipeline chain operators (\`&&\` and \`||\`).
+- This tool is not bash. Use PowerShell syntax; each shell tool call starts a new process, so \`cd\` and variables do not persist across calls. Use \`workdir\` instead of \`cd\`.
+- Use \`$env:NAME = "value"\` for environment variables, \`2>$null\` or \`| Out-Null\` instead of \`/dev/null\`, and PowerShell here-strings (\`@'\` ... \`'@\`) instead of bash heredocs.
+- PowerShell does not expand \`$FOO\` as a process environment variable; use \`$env:FOO\`. Backtick is the escape character, not bash command substitution.
+- Invoke scripts in the current directory explicitly (\`.\\script.ps1\` or \`& ".\\path with spaces\\script.exe" args\`). Avoid Unix-only tools (grep/sed/awk/head/tail/xargs) when a dedicated tool or PowerShell cmdlet works.
 - Use double quotes for interpolated strings (\`"Hello $name"\`), single quotes for verbatim strings.
 - Prefer full cmdlet names like \`Get-ChildItem\`, \`Set-Content\`, \`Remove-Item\`, and \`New-Item\` over aliases.
 - Use \`$(...)\` for subexpressions. Use \`@(...)\` for array expressions.
@@ -53,6 +57,13 @@ function powershellNotes(name: string) {
   if (name === "powershell") {
     return `# Windows PowerShell (5.1) shell notes
 - Use \`cmd1; if ($?) { cmd2 }\` to chain dependent commands.
+- This tool is NOT bash. Windows PowerShell 5.1 does not support \`&&\` or \`||\`; use separate shell calls or PowerShell conditionals instead.
+- Each shell tool call starts a new process: \`cd\` and variables do not persist across calls. Use \`workdir\` instead of \`cd\`.
+- Use \`2>$null\` or \`| Out-Null\` instead of \`/dev/null\`; use \`$env:NAME = "value"\` instead of \`export\` or \`NAME=value\`.
+- Do not use bash heredocs (\`<<EOF\`) or here-strings inline without newlines. For long content use Write to create a file, or \`@'\` ... \`'@\` with the closing marker at line start.
+- PowerShell variables are \`$FOO\`; process environment variables require \`$env:FOO\`. Backtick is the escape character, not bash command substitution.
+- PowerShell 5.1 lacks PS7-only syntax (\`&&\`, \`||\`, \`??\`, ternary \`? :\`, \`-Parallel\`). Use \`$null\`, \`Out-Null\`, and full cmdlet names instead of Unix tools (\`grep\`/\`sed\`/\`awk\`/\`head\`/\`tail\`/\`xargs\`).
+- Invoke scripts in the current directory explicitly (\`.\\gradlew.bat\`, \`.\\script.ps1\` or \`& ".\\path with spaces\\script.exe" args\`). \`&>\` is not valid.
 - Use double quotes for interpolated strings (\`"Hello $name"\`), single quotes for verbatim strings.
 - Prefer full cmdlet names like \`Get-ChildItem\`, \`Set-Content\`, \`Remove-Item\`, and \`New-Item\` over aliases.
 - Use \`$(...)\` for subexpressions. Use \`@(...)\` for array expressions.
@@ -64,7 +75,7 @@ function powershellNotes(name: string) {
 
 function chainGuidance(name: string) {
   if (name === "powershell") {
-    return "If the commands depend on each other and must run sequentially, avoid '&&' in this shell because Windows PowerShell (5.1) does not support it. Use PowerShell conditionals such as `cmd1; if ($?) { cmd2 }` when later commands must depend on earlier success."
+    return "If the commands depend on each other and must run sequentially, avoid `&&` and `||` because Windows PowerShell (5.1) does not support them. Prefer separate shell tool calls; when one call is required use `cmd1; if ($?) { cmd2 }` (or check `$LASTEXITCODE` for native commands)."
   }
   if (PS.has(name)) {
     return "If the commands depend on each other and must run sequentially, use a single bash tool call with '&&' to chain them together (e.g., `git add . && git commit -m \"message\" && git push`). For instance, if one operation must complete before another starts (like New-Item before Copy-Item, Write before bash for git operations, or git add before git commit), run these operations sequentially instead."
@@ -105,7 +116,7 @@ Usage notes:
     - Write files: Use Write (NOT echo >/cat <<EOF)
     - Communication: Output text directly (NOT echo/printf)
   - When issuing multiple commands:
-    - If the commands are independent and can run in parallel, make multiple bash tool calls in a single message. For example, if you need to run "git status" and "git diff", send a single message with two bash tool calls in parallel.
+    - If the commands are independent and can run in parallel, make multiple shell tool calls in a single message. For example, if you need to run "git status" and "git diff", send a single message with two shell tool calls in parallel.
     - ${chain}
     - Use ';' only when you need to run commands sequentially but don't care if earlier commands fail
     - DO NOT use newlines to separate commands (newlines are ok in quoted strings)
@@ -156,7 +167,7 @@ Usage notes:
     - Write files: Use Write (NOT Set-Content/Out-File or here-strings)
     - Communication: Output text directly (NOT Write-Output/Write-Host)
   - When issuing multiple commands:
-    - If the commands are independent and can run in parallel, make multiple bash tool calls in a single message. For example, if you need to run "git status" and "git diff", send a single message with two bash tool calls in parallel.
+    - If the commands are independent and can run in parallel, make multiple shell tool calls in a single message. For example, if you need to run "git status" and "git diff", send a single message with two shell tool calls in parallel.
     - ${chain}
     - Use \`;\` only when you need to run commands sequentially but don't care if earlier commands fail
     - DO NOT use newlines to separate commands (newlines are ok in quoted strings)
@@ -205,7 +216,7 @@ Usage notes:
     - Write files: Use Write (NOT echo > file)
     - Communication: Output text directly (NOT echo)
   - When issuing multiple commands:
-    - If the commands are independent and can run in parallel, make multiple bash tool calls in a single message. For example, if you need to run "dir" and "where cmd", send a single message with two bash tool calls in parallel.
+    - If the commands are independent and can run in parallel, make multiple shell tool calls in a single message. For example, if you need to run "dir" and "where cmd", send a single message with two shell tool calls in parallel.
     - ${chain}
     - Use \`&\` only when you need to run commands sequentially but don't care if earlier commands fail
     - DO NOT use newlines to separate commands (newlines are ok in quoted strings)
@@ -225,7 +236,16 @@ function windowsGradleSection(platform: NodeJS.Platform) {
 Windows Gradle note:
   - Gradle/Kotlin daemons can inherit the shell's stdout pipe and keep a command open after the build finishes.
   - On Windows this tool sets GRADLE_OPTS=-Dorg.gradle.daemon=false automatically for Gradle commands unless the command explicitly passes --daemon.
-  - Prefer --console=plain for readable logs. For large or noisy builds, redirect output to a file (for example gradlew.bat :app:assembleDebug > build.log 2>&1) and inspect the log with Read/Grep.`
+  - Prefer --console=plain for readable logs. For large or noisy builds, redirect output to a file (for example .\\gradlew.bat :app:assembleDebug > build.log 2>&1) and inspect the log with Read/Grep.`
+}
+
+function customShellSection(name: string, prompt: string | undefined) {
+  const text = prompt?.trim()
+  if (!text) return ""
+  return `
+
+User-defined instructions for ${name} (configured in Settings → Shell prompt):
+${text}`
 }
 
 function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaultTimeoutMs: number) {
@@ -266,7 +286,7 @@ function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaul
   }
   return {
     intro:
-      "Executes a given bash command in a persistent shell session with optional timeout, ensuring proper handling and security measures.",
+      "Executes a given bash command with optional timeout, ensuring proper handling and security measures. Each call starts a new shell process; use `workdir` instead of `cd`.",
     workdirSection:
       "All commands run in the current working directory by default. Use the `workdir` parameter if you need to run a command in a different directory. AVOID using `cd <directory> && <command>` patterns - use `workdir` instead.",
     commandSection: bashCommandSection(chain, limits, defaultTimeoutMs),
@@ -280,9 +300,16 @@ function profile(name: string, platform: NodeJS.Platform, limits: Limits, defaul
   }
 }
 
-export function render(name: string, platform: NodeJS.Platform, limits: Limits, defaultTimeoutMs: number) {
+export function render(
+  name: string,
+  platform: NodeJS.Platform,
+  limits: Limits,
+  defaultTimeoutMs: number,
+  customPrompt?: string,
+) {
   const selected = profile(name, platform, limits, defaultTimeoutMs)
-  const commandSection = selected.commandSection + windowsGradleSection(platform)
+  const commandSection =
+    selected.commandSection + windowsGradleSection(platform) + customShellSection(name, customPrompt)
   return {
     description: renderPrompt(DESCRIPTION, {
       intro: selected.intro,

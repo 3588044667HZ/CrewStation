@@ -7,7 +7,8 @@ import os from "os"
 import path from "path"
 import { Config } from "@/config/config"
 import { Shell } from "@crewstation/core/shell"
-import { ShellTool, applyWindowsGradleEnv } from "../../src/tool/shell"
+import { ShellTool, applyWindowsGradleEnv, powershell51Incompatibilities } from "../../src/tool/shell"
+import { ShellPrompt } from "../../src/tool/shell/prompt"
 import { Filesystem } from "@/util/filesystem"
 import { provideInstance, testInstanceStoreLayer, tmpdirScoped } from "../fixture/fixture"
 import type { Permission } from "../../src/permission"
@@ -112,6 +113,14 @@ const cmdShell = shells.find((item) => item.label === "cmd")
 
 const sh = () => Shell.name(Shell.acceptable())
 const evalarg = (text: string) => (sh() === "cmd" ? quote(text) : squote(text))
+const chain = (first: string, second: string, shell = sh()) =>
+  PS.has(shell) ? `${first}; if ($?) { ${second} }` : shell === "cmd" ? `${first} && ${second}` : `${first} && ${second}`
+const sleepFor = (ms: number, shell = sh()) =>
+  PS.has(shell)
+    ? `Start-Sleep -Milliseconds ${ms}`
+    : shell === "cmd"
+      ? `ping -n ${Math.max(2, Math.ceil(ms / 1000) + 1)} 127.0.0.1 >nul`
+      : `sleep ${ms / 1000}`
 
 const fill = (mode: "lines" | "bytes", n: number) => {
   const code =
@@ -218,6 +227,53 @@ describe("tool.shell", () => {
     }),
   )
 
+  it.live("renders PowerShell 5.1 guardrails and Gradle guidance", () =>
+    Effect.sync(() => {
+      const description = ShellPrompt.render(
+        "powershell",
+        "win32",
+        { maxLines: 2000, maxBytes: 64 * 1024 },
+        120_000,
+      ).description
+      expect(description).toContain("Windows PowerShell (5.1)")
+      expect(description).toContain("This tool is NOT bash")
+      expect(description).toContain("does not support `&&` or `||`")
+      expect(description).toContain("2>$null")
+      expect(description).toContain("$env:NAME")
+      expect(description).toContain(".\\gradlew.bat")
+      expect(description).toContain("GRADLE_OPTS=-Dorg.gradle.daemon=false")
+    }),
+  )
+
+  it.live("appends user-defined shell instructions to the rendered prompt", () =>
+    Effect.sync(() => {
+      const description = ShellPrompt.render(
+        "powershell",
+        "win32",
+        { maxLines: 2000, maxBytes: 64 * 1024 },
+        120_000,
+        "Always prefer .\\gradlew.bat and start with rg --files.",
+      ).description
+      expect(description).toContain("User-defined instructions for powershell")
+      expect(description).toContain("Always prefer .\\gradlew.bat and start with rg --files.")
+    }),
+  )
+
+  it.live("detects high-confidence PowerShell 5.1 incompatibilities", () =>
+    Effect.sync(() => {
+      expect(powershell51Incompatibilities("echo a && echo b")).toHaveLength(1)
+      expect(powershell51Incompatibilities("echo a || echo b")).toHaveLength(1)
+      expect(powershell51Incompatibilities("python - <<'PY'\nprint(1)\nPY")).toHaveLength(1)
+      expect(powershell51Incompatibilities("echo hi 2>/dev/null")).toHaveLength(1)
+      expect(powershell51Incompatibilities("export FOO=bar")).toHaveLength(1)
+      expect(powershell51Incompatibilities("FOO=bar cmd")).toHaveLength(1)
+      expect(powershell51Incompatibilities("echo 'a && b' 2>$null; $env:FOO='bar'")).toEqual([])
+      expect(powershell51Incompatibilities("@'\na && b 2>/dev/null\n'@\nWrite-Output ok")).toEqual([])
+      expect(powershell51Incompatibilities("Write-Host foo; if ($?) { Write-Host bar }")).toEqual([])
+      expect(powershell51Incompatibilities(".\\gradlew.bat :app:assembleDebug --console=plain")).toEqual([])
+    }),
+  )
+
   it.live("applies Gradle no-daemon defaults only on Windows Gradle commands", () =>
     Effect.sync(() => {
       const base = { PATH: "C:/Windows" }
@@ -271,7 +327,7 @@ describe("tool.shell permissions", () => {
     }),
   )
 
-  each("asks for bash permission with multiple commands", () =>
+  each("asks for bash permission with multiple commands", (item) =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       yield* runIn(
@@ -280,7 +336,7 @@ describe("tool.shell permissions", () => {
           const requests: Array<Omit<PermissionV1.Request, "id" | "sessionID" | "tool">> = []
           yield* run(
             {
-              command: "echo foo && echo bar",
+              command: chain("echo foo", "echo bar", item.label),
             },
             capture(requests),
           )
@@ -292,6 +348,30 @@ describe("tool.shell permissions", () => {
       )
     }),
   )
+
+  for (const item of ps.filter((candidate) => candidate.label === "powershell")) {
+    it.live("rejects PowerShell 5.1 bash syntax before asking permission", () =>
+      withShell(
+        item,
+        runIn(
+          projectRoot,
+          Effect.gen(function* () {
+            const requests: Array<Omit<PermissionV1.Request, "id" | "sessionID" | "tool">> = []
+            const rejected = yield* run({ command: "echo foo && echo bar" }, capture(requests)).pipe(Effect.exit)
+            expect(Exit.isFailure(rejected)).toBe(true)
+            expect(requests).toHaveLength(0)
+
+            const ok = yield* run(
+              { command: "Write-Output foo; if ($?) { Write-Output bar }" },
+              capture(requests),
+            )
+            expect(ok.output).toContain("foo")
+            expect(ok.output).toContain("bar")
+          }),
+        ),
+      ),
+    )
+  }
 
   for (const item of ps) {
     it.live(`parses PowerShell conditionals for permission prompts [${item.label}]`, () =>
@@ -1047,7 +1127,7 @@ describe("tool.shell abort", () => {
           const collected: string[] = []
           const res = yield* run(
             {
-              command: `echo before && sleep 30`,
+              command: chain("echo before", sleepFor(30_000)),
             },
             {
               ...ctx,
@@ -1135,30 +1215,35 @@ describe("tool.shell abort", () => {
     ),
   )
 
-  it.live("streams metadata updates progressively", () =>
-    runIn(
-      projectRoot,
-      Effect.gen(function* () {
-        const updates: string[] = []
-        const result = yield* run(
-          {
-            command: `echo first && sleep 0.1 && echo second`,
-          },
-          {
-            ...ctx,
-            metadata: (input) =>
-              Effect.sync(() => {
-                const output = (input.metadata as { output?: string })?.output
-                if (output) updates.push(output)
-              }),
-          },
-        )
-        expect(result.output).toContain("first")
-        expect(result.output).toContain("second")
-        expect(updates.length).toBeGreaterThan(1)
-      }),
-    ),
-  )
+  for (const item of shells.filter((candidate) => candidate.label === "bash" || process.platform !== "win32")) {
+    it.live(`streams metadata updates progressively [${item.label}]`, () =>
+      withShell(
+        item,
+        runIn(
+          projectRoot,
+          Effect.gen(function* () {
+            const updates: string[] = []
+            const result = yield* run(
+              {
+                command: `echo first && sleep 0.5 && echo second`,
+              },
+              {
+                ...ctx,
+                metadata: (input) =>
+                  Effect.sync(() => {
+                    const output = (input.metadata as { output?: string })?.output
+                    if (output) updates.push(output)
+                  }),
+              },
+            )
+            expect(result.output).toContain("first")
+            expect(result.output).toContain("second")
+            expect(updates.length).toBeGreaterThan(1)
+          }),
+        ),
+      ),
+    )
+  }
 })
 
 describe("tool.shell truncation", () => {

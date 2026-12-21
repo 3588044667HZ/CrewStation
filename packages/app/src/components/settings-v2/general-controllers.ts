@@ -20,10 +20,17 @@ import { playSoundById, SOUND_OPTIONS } from "@/utils/sound"
 import {
   createPermissionScopeState,
   createSoundPreviewController,
+  resolveShellName,
+  withShellPrompt,
   type ShellOption,
 } from "./general-controller-behavior"
 
-export { createShellOptions, createSoundPreviewController } from "./general-controller-behavior"
+export {
+  createShellOptions,
+  createSoundPreviewController,
+  resolveShellName,
+  withShellPrompt,
+} from "./general-controller-behavior"
 export type { ShellOption, ShellSelectOption } from "./general-controller-behavior"
 
 export function createPermissionScopeController(
@@ -54,13 +61,29 @@ export function createShellSettingsController() {
     { initialValue: [] as ShellOption[] },
   )
   const current = createMemo(() => serverSync().data.config.shell ?? "")
+  const effectiveShell = createMemo(() => resolveShellName(shells.latest, current() || undefined))
+  const prompt = createMemo(() => {
+    const name = effectiveShell()
+    if (!name) return ""
+    return serverSync().data.config.shell_prompt?.[name] ?? ""
+  })
 
   return {
     shells: () => shells.latest,
     current,
+    effectiveShell,
+    prompt,
     select: (value: string) => {
       if (value === current()) return
       void serverSync().updateConfig({ shell: value })
+    },
+    setPrompt: (value: string) => {
+      const name = effectiveShell()
+      if (!name) return
+      if (value === prompt()) return
+      void serverSync().updateConfig({
+        shell_prompt: withShellPrompt(serverSync().data.config.shell_prompt, name, value),
+      })
     },
   }
 }

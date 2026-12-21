@@ -97,6 +97,23 @@ export function createShellOptions(input: { shells: ShellOption[]; current: stri
   return options
 }
 
+export function resolveShellName(shells: readonly ShellOption[], current: string | undefined) {
+  if (current) {
+    const match = shells.find((shell) => shell.path === current || shell.name === current)
+    return match?.name ?? current
+  }
+  const match = shells.find((shell) => shell.acceptable) ?? shells[0]
+  return match?.name ?? ""
+}
+
+export function withShellPrompt(
+  prompts: Record<string, string> | undefined,
+  shell: string,
+  value: string,
+): Record<string, string> {
+  return { ...(prompts ?? {}), [shell]: value }
+}
+
 export function createSoundPreviewController(player: (id: string | undefined) => Promise<(() => void) | undefined>) {
   let cleanup: (() => void) | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined

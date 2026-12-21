@@ -30,6 +30,7 @@ import {
 import { decode64 } from "@/utils/base64"
 import { playSoundById, SOUND_OPTIONS } from "@/utils/sound"
 import { SettingsList } from "./settings-list"
+import { resolveShellName, withShellPrompt } from "./settings-v2/general-controller-behavior"
 
 let demoSoundState = {
   cleanup: undefined as (() => void) | undefined,
@@ -151,6 +152,12 @@ export const SettingsGeneral: Component = () => {
 
   const autoOption = { id: "auto", value: "", label: language.t("settings.general.row.shell.autoDefault") }
   const currentShell = createMemo(() => serverSync().data.config.shell ?? "")
+  const effectiveShell = createMemo(() => resolveShellName(shells.latest, currentShell() || undefined))
+  const shellPrompt = createMemo(() => {
+    const name = effectiveShell()
+    if (!name) return ""
+    return serverSync().data.config.shell_prompt?.[name] ?? ""
+  })
 
   const shellOptions = createMemo<ShellSelectOption[]>(() => {
     const list = shells.latest
@@ -340,6 +347,36 @@ export const SettingsGeneral: Component = () => {
             triggerVariant="settings"
             triggerStyle={{ "min-width": "180px" }}
           />
+        </SettingsRow>
+
+        <SettingsRow
+          title={language.t("settings.general.row.shellPrompt.title")}
+          description={language.t("settings.general.row.shellPrompt.description", {
+            shell: effectiveShell() || "default",
+          })}
+        >
+          <div class="w-full sm:w-[320px]">
+            <TextField
+              data-action="settings-shell-prompt"
+              label={language.t("settings.general.row.shellPrompt.title")}
+              hideLabel
+              multiline
+              value={shellPrompt()}
+              onChange={(value) => {
+                const name = effectiveShell()
+                if (!name || value === shellPrompt()) return
+                void serverSync().updateConfig({
+                  shell_prompt: withShellPrompt(serverSync().data.config.shell_prompt, name, value),
+                })
+              }}
+              placeholder={language.t("settings.general.row.shellPrompt.placeholder")}
+              spellcheck={false}
+              autocorrect="off"
+              autocomplete="off"
+              autocapitalize="off"
+              class="text-12-regular"
+            />
+          </div>
         </SettingsRow>
 
         <SettingsRow

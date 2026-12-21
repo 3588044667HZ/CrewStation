@@ -4,6 +4,8 @@ import {
   createPermissionScopeState,
   createShellOptions,
   createSoundPreviewController,
+  resolveShellName,
+  withShellPrompt,
 } from "./general-controller-behavior"
 
 function createFakePermission(initialGlobal = false) {
@@ -342,6 +344,21 @@ describe("settings v2 controllers", () => {
       { id: "/bin/zsh", value: "zsh", name: "zsh", terminalOnly: false },
       { id: "fish", value: "fish", name: "fish", terminalOnly: false },
     ])
+  })
+
+  test("resolves the effective shell for per-shell prompt editing", () => {
+    const shells = [
+      { path: "/usr/bin/fish", name: "fish", acceptable: false },
+      { path: "/bin/bash", name: "bash", acceptable: true },
+    ]
+    expect(resolveShellName(shells, undefined)).toBe("bash")
+    expect(resolveShellName(shells, "/usr/bin/fish")).toBe("fish")
+    expect(resolveShellName(shells, "bash")).toBe("bash")
+    expect(resolveShellName(shells, "custom")).toBe("custom")
+    expect(withShellPrompt({ bash: "old" }, "powershell", "new")).toEqual({
+      bash: "old",
+      powershell: "new",
+    })
   })
 
   test("debounces previews and stops owned audio on disposal", async () => {

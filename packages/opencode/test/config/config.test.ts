@@ -357,6 +357,15 @@ it.instance(
   { config: { shell: "bash" } },
 )
 
+it.instance(
+  "loads per-shell prompt overrides",
+  Effect.gen(function* () {
+    const config = yield* Config.use.get()
+    expect(config.shell_prompt).toEqual({ powershell: "Prefer .\\gradlew.bat" })
+  }),
+  { config: { shell_prompt: { powershell: "Prefer .\\gradlew.bat" } } },
+)
+
 it.instance("updates config and preserves empty shell sentinel", () =>
   Effect.gen(function* () {
     const test = yield* TestInstance

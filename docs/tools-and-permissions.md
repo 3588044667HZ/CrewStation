@@ -96,6 +96,15 @@ model tool call
 - abort/timeout 仍走原有进程终止路径（Windows 使用 `taskkill /T /F`），与 daemon 继承管道问题相互独立。
 - 相关测试：`packages/core/test/effect/cross-spawn-spawner.test.ts`（后代持有 stdout 仍快速结算）、`packages/opencode/test/tool/shell.test.ts`（Windows Gradle 环境注入规则）。
 
+## 4.2 Windows PowerShell 5.1 兼容性预检
+
+- Windows 默认 shell 为 `pwsh → powershell 5.1 → Git Bash → cmd.exe`；本机若未安装 `pwsh`，实际为 **Windows PowerShell 5.1**。工具 ID/权限键仍保留历史兼容名 `bash`，但提示按实际 shell 生成。
+- `packages/opencode/src/tool/shell/prompt.ts` 在 PowerShell profile 中明确 "NOT bash"、每次调用新进程（`cd`/变量不持久、用 `workdir`）、禁止 `&&`/`||`（5.1）、`2>$null`/`Out-Null` 替代 `/dev/null`、`$env:NAME` 替代 `export`/`NAME=value`、here-string 规则、`.\script.bat` 调用方式、避免 Unix 工具和 PS7-only 语法。
+- `packages/opencode/src/tool/shell.ts` 导出 `powershell51Incompatibilities(command)`：引号/here-string/注释感知扫描，高置信度检测 `&&`/`||`、`<<`、`/dev/null`、`export`、`source`、`NAME=value`；仅在 Windows PowerShell 5.1 下、解析/权限请求/执行前拒绝并返回改写建议。`pwsh`、Git Bash、cmd 不受影响。**不做静默自动改写**。
+- UI：Settings → General → **Shell tool** 选择机器上可用的 shell（`pty.shells` / `Shell.list`，`acceptable=false` 标为 terminal only），写入 `config.shell`；旁边的 **Shell prompt** 编辑当前生效 shell 的附加提示词，按 shell 名称写入 `config.shell_prompt[shell]`（如 `powershell`、`bash`、`cmd`）。
+- 后端 `ShellPrompt.render` 将 `config.shell_prompt[Shell.name(shell)]` 作为 “User-defined instructions for <shell>” 追加到 shell tool description 末尾；空值忽略；不会替换内置安全/语法 guardrails。
+- 相关测试：`packages/opencode/test/tool/shell.test.ts`（提示 guardrails、检测纯函数、PowerShell 5.1 预检在权限询问前拒绝、shell-aware chain 测试）。
+
 ## 5. 权限
 
 ### 规则评估
