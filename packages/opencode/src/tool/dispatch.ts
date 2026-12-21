@@ -44,9 +44,14 @@ const watchdogNotifiedAsks = new Set<string>()
 const watchdogNotifiedStalls = new Map<string, number>()
 
 const Member = Schema.Struct({
-  agent: Schema.String.annotate({ description: "The type of specialized agent to use for this task" }),
+  agent: Schema.String.annotate({
+    description: "The specialized agent type to use for this task (dispatch uses `agent`, not `subagent_type`)",
+  }),
   description: Schema.String.annotate({ description: "A short (3-5 words) description of the member's task" }),
-  prompt: Schema.String.annotate({ description: "The full task for the member to perform" }),
+  prompt: Schema.String.annotate({
+    description:
+      "The full task for the member to perform as a string. In raw JSON tool calls, escape newlines as \\n instead of embedding literal line breaks.",
+  }),
   name: Schema.optional(Schema.String).annotate({ description: "Display name for aggregation; defaults to description" }),
   task_id: Schema.optional(Schema.String).annotate({
     description: "Resume an existing member session instead of creating a fresh one",
@@ -82,7 +87,7 @@ export const Parameters = Schema.Struct({
   }),
   budget_tokens: Schema.optional(Schema.Number).annotate({
     description:
-      "Stop launching/continuing members once combined member token usage exceeds this budget. The final result reports total usage",
+      "Cumulative member token budget. Once combined member usage exceeds this budget, remaining members are cancelled (post-hoc guard). The final result reports total usage",
   }),
 })
 
@@ -125,7 +130,7 @@ type MemberRuntime = {
 function renderMemberPrompt(input: { role?: string; prompt: string }) {
   return [
     input.role ? `[role: ${input.role}]` : undefined,
-    "Shared team blackboard available via the `blackboard` tool; the lead references keys in your task.",
+    "Shared team blackboard available via the `blackboard` tool: use it for contracts, shared state, and final key conclusions at keys the lead specifies. Use `team_task` for task status, owner, and evidence. Write key conclusions to the agreed blackboard key even if you also return them in your final message.",
     input.prompt,
   ]
     .filter((part): part is string => Boolean(part))
@@ -857,12 +862,33 @@ function formatElapsed(ms: number) {
   return `${Math.round(minutes / 60)}h`
 }
 
+const TRUNCATION_MARKER = "\n... [truncated; full result in member session] ...\n"
+
+function clampHead(text: string, maxChars: number, maxBytes: number) {
+  let slice = text.length > maxChars ? text.slice(0, maxChars) : text
+  while (slice.length > 0 && Buffer.byteLength(slice, "utf8") > maxBytes) slice = slice.slice(0, -1)
+  return slice
+}
+
 function clampTail(text: string, maxChars: number, maxBytes: number) {
   const tail = text.length > maxChars ? text.slice(text.length - maxChars) : text
   if (Buffer.byteLength(tail, "utf8") <= maxBytes) return tail
   let slice = tail
   while (slice.length > 0 && Buffer.byteLength(slice, "utf8") > maxBytes) slice = slice.slice(1)
   return slice
+}
+
+function clampHeadTail(text: string, maxChars: number, maxBytes: number) {
+  if (text.length <= maxChars && Buffer.byteLength(text, "utf8") <= maxBytes) return text
+  if (maxChars <= TRUNCATION_MARKER.length || maxBytes <= Buffer.byteLength(TRUNCATION_MARKER, "utf8")) {
+    return clampTail(text, maxChars, maxBytes)
+  }
+  const charBudget = maxChars - TRUNCATION_MARKER.length
+  const byteBudget = maxBytes - Buffer.byteLength(TRUNCATION_MARKER, "utf8")
+  const headChars = Math.ceil(charBudget / 2)
+  const head = clampHead(text, headChars, Math.floor(byteBudget / 2))
+  const tail = clampTail(text, charBudget - head.length, byteBudget - Buffer.byteLength(head, "utf8"))
+  return `${head}${TRUNCATION_MARKER}${tail}`
 }
 
 function renderTeamUpdate(input: {
@@ -889,7 +915,7 @@ function renderTeamUpdate(input: {
   const close = `</team_update>`
   const wrapper = `${open}\n<${tag}></${tag}>\n${close}`
   const budget = Math.max(0, NOTIFICATION_MAX_BYTES - Buffer.byteLength(wrapper, "utf8"))
-  const body = clampTail(input.text, NOTIFICATION_RESULT_CHARS, budget)
+  const body = clampHeadTail(input.text, NOTIFICATION_RESULT_CHARS, budget)
   return `${open}\n<${tag}>${body}</${tag}>\n${close}`
 }
 

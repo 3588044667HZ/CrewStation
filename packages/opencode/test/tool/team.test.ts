@@ -331,7 +331,7 @@ describe("tool.team", () => {
         type: "tool",
         callID: "call_1",
         tool: "bash",
-        state: { status: "running", input: {}, time: { start: Date.now() } },
+        state: { status: "running", input: { command: "gradle :app:assembleDebug --console=plain" }, time: { start: Date.now() } },
       })
 
       const tool = yield* TeamTool
@@ -343,9 +343,12 @@ describe("tool.team", () => {
 
       expect(result.output).toContain(`<team_member id="${target.id}">`)
       expect(result.output).toContain("<last_text>the last words</last_text>")
-      expect(result.output).toContain('<last_tool name="bash" state="running" />')
+      expect(result.output).toContain(
+        '<last_tool name="bash" state="running" input="gradle :app:assembleDebug --console=plain" />',
+      )
       const line = result.output.split("\n").find((entry) => entry.startsWith(target.id))!
       expect(line).toContain("activity=tool:bash")
+      expect(line).toContain('tool_input="gradle :app:assembleDebug --console=plain"')
     }),
   )
 

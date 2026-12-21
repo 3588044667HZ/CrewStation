@@ -73,8 +73,7 @@ Lead session（build / plan / 任意 primary）
 
 ### 完成通知
 
-- `<team_update>` 上限约 2KB，包含状态、摘要、结果尾部、tokens/elapsed。
-- 完整结果留在成员 session，可用 `session_id`/`task_id` 回读。
+- `<team_update>` 上限约 2KB，包含状态、摘要、tokens/elapsed；超长结果保留头尾并插入截断标记，完整结果留在成员 session，可用 `session_id`/`task_id` 回读。
 - 同一 job 只通知一次：`notifiedCompletions` 以 `${sessionID}:${completed_at}` 去重。
 
 ### watchdog
@@ -108,9 +107,9 @@ watchdog 状态在进程内（`watchdogFirstSeen`、`watchdogNotifiedAsks`、`wa
 
 ## 5. team tool
 
-- `op=status`：最多 32 个直接成员/后代；输出 ≤2KB。
-- 每行包含 state、activity、quiet、waiting_permission、tokens、elapsed。
-- `session_id` 加详情块：最后文本、pending 权限、最后一次工具调用。
+- `op=status`：最多 32 个直接成员/后代；输出 ≤2KB；默认只列 running 成员（`all: true` 显示全部，header 带 `hidden` 计数）。
+- 每行包含 state、activity、quiet、waiting_permission、tokens、cache_tokens、elapsed；当前为工具调用时增加截断的 `tool_input` 摘要（如 shell 命令）。
+- `session_id` 加详情块：最后文本、pending 权限、最后一次工具调用（含 `input` 摘要）。
 - `op=stop`：停止单个成员或全部后代；目标必须在调用者 session tree 内。
 - stop 走 `team` 权限 key，并级联取消 background job 与 pending 权限询问。
 

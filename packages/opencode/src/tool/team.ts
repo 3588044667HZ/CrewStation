@@ -97,6 +97,7 @@ export const TeamTool = Tool.define(
         const waitingPermission = pending.filter((request) => request.sessionID === child.id).length
         const tokens = tokenTotals(child.tokens)
         const { part, at } = yield* lastActivity(child.id)
+        const toolInput = part?.type === "tool" ? toolSummary(part) : undefined
         const heartbeatAt = at ?? job?.started_at ?? child.time.updated ?? child.time.created
         const activity = part ? describePart(part) : state === "running" ? "starting" : "idle"
         const elapsed =
@@ -109,6 +110,7 @@ export const TeamTool = Tool.define(
           `activity=${activity}`,
           `quiet=${duration(now - heartbeatAt)}`,
           ...(waitingPermission > 0 ? [`waiting_permission=${waitingPermission}`] : []),
+          ...(toolInput === undefined ? [] : [`tool_input="${quote(toolInput)}"`]),
           `tokens=${tokens.tokens}`,
           `cache_tokens=${tokens.cache}`,
           ...(elapsed === undefined ? [] : [`elapsed=${elapsed}`]),
@@ -124,6 +126,7 @@ export const TeamTool = Tool.define(
         const parts = messages.flatMap((item) => item.parts)
         const lastText = parts.findLast((part): part is SessionV1.TextPart => part.type === "text")
         const lastTool = parts.findLast((part): part is SessionV1.ToolPart => part.type === "tool")
+        const lastToolInput = lastTool ? toolSummary(lastTool) : undefined
         return [
           `<team_member id="${member.id}">`,
           ...(lastText ? [`<last_text>${truncateTail(lastText.text, MAX_LAST_TEXT)}</last_text>`] : []),
@@ -133,7 +136,11 @@ export const TeamTool = Tool.define(
               (request) =>
                 `<pending_permission id="${request.id}" permission="${request.permission}" patterns="${request.patterns.join(",")}" />`,
             ),
-          ...(lastTool ? [`<last_tool name="${lastTool.tool}" state="${lastTool.state.status}" />`] : []),
+          ...(lastTool
+            ? [
+                `<last_tool name="${lastTool.tool}" state="${lastTool.state.status}"${lastToolInput === undefined ? "" : ` input="${quote(lastToolInput)}"`} />`,
+              ]
+            : []),
           `</team_member>`,
         ]
       })
@@ -380,6 +387,22 @@ function subagentName(member: Session.Info): string | undefined {
 
 function quote(value: string): string {
   return value.replace(/["\r\n]+/g, " ").trim()
+}
+
+const TOOL_SUMMARY_KEYS = ["command", "cmd", "filePath", "file_path", "path", "pattern", "query", "url", "description"]
+
+function toolSummary(part: SessionV1.ToolPart): string | undefined {
+  const state = part.state
+  if (!("input" in state) || !state.input || typeof state.input !== "object") return undefined
+  const input = state.input as Record<string, unknown>
+  for (const key of TOOL_SUMMARY_KEYS) {
+    const value = input[key]
+    if (typeof value !== "string") continue
+    const compact = value.replace(/\s+/g, " ").trim()
+    if (!compact) continue
+    return compact.length > 160 ? `${compact.slice(0, 157)}...` : compact
+  }
+  return undefined
 }
 
 function truncateTail(text: string, max: number): string {

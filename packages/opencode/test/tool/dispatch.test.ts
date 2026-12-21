@@ -954,7 +954,7 @@ describe("tool.dispatch", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* DispatchTool
       const def = yield* tool.init()
-      const long = "x".repeat(8000)
+      const long = `HEAD-SUMMARY ${"x".repeat(8000)} TAIL-SUMMARY`
       const calls: SessionPrompt.PromptInput[] = []
       const promptOps: TaskPromptOps = {
         cancel: () => Effect.void,
@@ -984,6 +984,9 @@ describe("tool.dispatch", () => {
       expect(text).toContain("<team_update")
       expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(2048)
       expect(text.endsWith("</team_update>")).toBe(true)
+      expect(text).toContain("HEAD-SUMMARY")
+      expect(text).toContain("TAIL-SUMMARY")
+      expect(text).toContain("truncated; full result in member session")
     }),
   )
 

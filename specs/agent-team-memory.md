@@ -327,3 +327,5 @@
 - Windows 子进程管道卡死修复：`CrossSpawnSpawner` 在子进程 `exit` 后给正常 stdout 排空 300ms grace，再以 exit code 结算，避免 Gradle/Kotlin daemon 继承 stdout 导致 bash 工具长时间不返回；正常 `close` 仍优先。
 - Windows Gradle 专项优化：shell 工具自动识别 Gradle 命令（`gradle`/`gradlew`/`.bat`）并在未显式指定 `--daemon`/`--no-daemon` 时注入 `GRADLE_OPTS=-Dorg.gradle.daemon=false`；shell prompt 在 Windows 下提示使用 `--console=plain` 及大输出重定向到文件。
 - `agent_send` 文档明确：steer 不会中断当前阻塞工具调用，真正卡死需 `team stop` / 终止进程。
+- 第二轮真实反馈改进：`dispatch` 描述补充最小示例（明确 `agent` 不是 `subagent_type`、raw JSON 换行转义）、blackboard 约定键、预算与收敛验证指引；**端口/模拟器/临时目录等共享资源坚持由 lead 手动分配，不做自动端口分配器或成员沙箱**；`<team_update>` 改为头尾同时保留 + 截断标记；`team status` 行与 detail 增加当前/最后工具输入的截断摘要（如 shell 命令）；成员 prompt 强调把关键结论写入约定 blackboard key 并更新 `team_task`。
+- LLM/PowerShell 兼容性改进（2026-12-18）：本地 DB 统计 `bash` 工具调用 42,323 次，非零退出 4,074（9.63%），其中 PowerShell 语言/引号/互操作核心失败 509（12.49% 非零）；status=error 25 条均非 PS 语法错误。已加强 PS 5.1/7 prompt guardrails，并新增 quote/here-string 感知的 `powershell51Incompatibilities` 预检（在权限/执行前拒绝高置信度 bash 语法，不自动改写）；详见 `docs/tools-and-permissions.md` 4.2。

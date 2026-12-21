@@ -20,6 +20,26 @@ Usage notes:
 10. `autonomy` lists external directories (absolute paths) a member may access without prompting. High-risk paths (filesystem roots, home, secret stores) are rejected and require human approval, and a path that conflicts with a deny rule fails before any member starts.
 11. Interrupting or aborting a dispatch does not stop its members; they keep running detached. Use the team tool (`op: "stop"`) to stop them explicitly, including when a member stalls or waits on a permission.
 12. For a large image, dispatch a subagent to inspect the file at its absolute path and return concise prose. Do not require structured output. Keep the member's `task_id` for follow-up questions. Treat the member as disposable: if its context fills or it loses the image, stop it and dispatch a fresh member.
+13. Before dispatching, manually assign exclusive shared resources when workflows can collide: ports, emulators/devices, temporary directories, caches, or worktrees. State the assigned values and cleanup rules explicitly in the prompt. Dispatch does not auto-allocate ports or sandbox members; they share the same machine and environment.
+14. Write shared contracts and final key conclusions to agreed `blackboard` keys, and require members to update `team_task` with status/owner/evidence before finishing. `<team_update>` summaries are capped at 2KB and may omit content; never make critical conclusions available only in a member's final message.
+15. Set a realistic `budget_tokens` and tell members to run only the verification needed for their workstream, report blockers early, and stop instead of repeatedly retrying expensive builds. The lead must still run an independent end-to-end verification before accepting results.
+
+Minimal example (structured tool arguments; each prompt is a normal string):
+```json
+{
+  "tasks": [
+    {
+      "agent": "general",
+      "description": "server api",
+      "prompt": "Implement the server endpoint. Use port 5101 and temp dir .tmp/server. Write the API contract to blackboard key team/contract, update your team_task with evidence, then return a concise final brief."
+    }
+  ],
+  "mode": "background",
+  "concurrency": 2,
+  "budget_tokens": 1500000
+}
+```
+Important: dispatch members use `agent` (not `subagent_type`). If you construct raw JSON tool arguments, escape line breaks inside `prompt` as `\n`; literal unescaped newlines make the JSON invalid.
 
 Curated memory (experimental):
 - A member's optional `memory` selectors copy exact, unique quotes from your own visible transcript into source-tagged external context; it is not the member's own experience.
