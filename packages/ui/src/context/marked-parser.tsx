@@ -17,6 +17,10 @@ export function createMarkdownParser(highlight: (code: string, language: string)
   )
 }
 
+export function createMarkdownLexer() {
+  return new Marked(katexExtension)
+}
+
 const inlineMathRegex = /^\\\(((?:\\.|[^\\\n])*?)\\\)/
 const blockMathRegex = /^\$\$\n([\s\S]+?)\n\$\$(?:\n|$)/
 const displayBracketRegex = /^\\\[([\s\S]+?)\\\]/

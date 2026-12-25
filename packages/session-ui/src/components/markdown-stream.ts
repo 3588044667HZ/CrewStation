@@ -1,6 +1,9 @@
-import { marked, type Tokens } from "marked"
+import { createMarkdownLexer } from "@crewstation/ui/context/marked-parser"
+import type { Tokens } from "marked"
 import remend from "remend"
 import { completedProjection } from "./markdown-projection"
+
+const lexer = createMarkdownLexer()
 
 export type Block = {
   raw: string
@@ -53,7 +56,7 @@ function heal(text: string) {
 export function stream(text: string, live: boolean): Block[] {
   if (!live) return completedProjection(text).blocks
   if (refs(text)) return [{ raw: text, src: heal(text), mode: "live" }] satisfies Block[]
-  const tokens = marked.lexer(text)
+  const tokens = lexer.lexer(text)
   const tail = tokens.findLastIndex((token) => token.type !== "space")
   if (tail < 0) return [{ raw: text, src: heal(text), mode: "live" }] satisfies Block[]
   const last = tokens[tail]

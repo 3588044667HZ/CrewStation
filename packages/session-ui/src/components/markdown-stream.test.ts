@@ -44,6 +44,21 @@ describe("markdown stream", () => {
     ])
   })
 
+  test("keeps display math blocks with standalone equals lines intact while streaming", () => {
+    const math = "\\[\nT_C(2,0)\n=\n\\{d:\\nabla g(2,0)^\\top d\\le0\\}\n=\n\\boxed{\\{(d_1,d_2):d_1\\ge0\\}}.\n\\]"
+    const text = `${math}\n\nAfter`
+    const blocks = stream(text, true)
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]).toEqual({ raw: `${math}\n\n`, src: `${math}\n\n`, mode: "full" })
+    expect(blocks[1]).toEqual({ raw: "After", src: "After", mode: "live" })
+
+    const live = project(undefined, text, true)
+    const final = project(live, live.text, false)
+    expect(final.blocks).toHaveLength(2)
+    expect(final.blocks[0]?.raw).toContain("\\boxed")
+    expect(final.blocks[1]).toEqual({ raw: "After", src: "After", mode: "full" })
+  })
+
   test("keeps a growing table together until a later block freezes it", () => {
     expect(stream("| a | b |\n|---|---|\n| 1 | 2 |", true)).toEqual([
       { raw: "| a | b |\n|---|---|\n| 1 | 2 |", src: "| a | b |\n|---|---|\n| 1 | 2 |", mode: "live" },
