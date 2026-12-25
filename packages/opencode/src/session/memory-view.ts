@@ -7,7 +7,7 @@ export type Include = Schema.Schema.Type<typeof Include>
 export const Selector = Schema.Struct({
   fromText: Schema.String.annotate({
     description:
-      "Exact unique text already visible in the parent transcript. Whitespace runs are normalized; ambiguity fails.",
+      'Exact unique text already visible in an earlier parent transcript message (the current assistant message is excluded; use include: ["tool"] for tool output). Whitespace runs are normalized; ambiguity fails.',
   }),
   toText: Schema.optional(Schema.String).annotate({
     description:
@@ -76,8 +76,12 @@ export function resolve(input: {
     if (include.length === 0) {
       return { ok: false, error: `Memory selector ${index + 1}: include must not be empty` }
     }
-    const projection = project(input.messages, new Set(include), input.excludeMessageID)
-    const from = findUnique(projection.text, selector.fromText, "fromText", index + 1)
+    const includeSet = new Set(include)
+    const projection = project(input.messages, includeSet, input.excludeMessageID)
+    const from = findUnique(projection, selector.fromText, "fromText", index + 1, {
+      include: includeSet,
+      excludeMessageID: input.excludeMessageID,
+    })
     if (!from.ok) return from
     let start = from.match.start
     let end = from.match.end
@@ -89,7 +93,10 @@ export function resolve(input: {
       start = segment.start
       end = segment.end
     } else {
-      const to = findUnique(projection.text, selector.toText, "toText", index + 1)
+      const to = findUnique(projection, selector.toText, "toText", index + 1, {
+        include: includeSet,
+        excludeMessageID: input.excludeMessageID,
+      })
       if (!to.ok) return to
       if (to.match.start < from.match.end) {
         return {
@@ -199,11 +206,13 @@ function renderToolPart(part: SessionV1.ToolPart) {
 }
 
 function findUnique(
-  text: string,
+  projection: Projection,
   quote: string,
   field: "fromText" | "toText",
   index: number,
+  options: { include: ReadonlySet<Include>; excludeMessageID?: string },
 ): { ok: true; match: { start: number; end: number } } | { ok: false; error: string } {
+  const text = projection.text
   const trimmed = quote.trim()
   if (!trimmed) return { ok: false, error: `Memory selector ${index}: ${field} must not be empty` }
   const pattern = new RegExp(
@@ -219,15 +228,25 @@ function findUnique(
   }
   const preview = trimmed.length > 60 ? `${trimmed.slice(0, 60)}…` : trimmed
   if (matches.length === 0) {
+    const hint = options.excludeMessageID
+      ? ' (the current assistant message is excluded; quote an earlier message or use include: ["tool"] for tool output)'
+      : ' (searched kinds: ' +
+        [...options.include].join(", ") +
+        '; tool/reasoning parts require include: ["tool"] or ["reasoning"])'
     return {
       ok: false,
-      error: `Memory selector ${index}: ${field} quote not found in the included parent transcript: ${JSON.stringify(preview)}`,
+      error: `Memory selector ${index}: ${field} quote not found in the included parent transcript${hint}: ${JSON.stringify(preview)}`,
     }
   }
   if (matches.length > 1) {
+    const hits = matches.map((match) => {
+      const segment = projection.segments.find((item) => match.start >= item.start && match.start < item.end)
+      if (!segment) return `offset=${match.start}`
+      return `${segment.kind}${segment.tool ? `:${segment.tool}` : ""} message=${segment.messageID} part=${segment.partID}`
+    })
     return {
       ok: false,
-      error: `Memory selector ${index}: ${field} quote is ambiguous (${matches.length} matches); use a longer, more specific quote: ${JSON.stringify(preview)}`,
+      error: `Memory selector ${index}: ${field} quote is ambiguous (${matches.length} matches: ${hits.join("; ")}); use a longer, more specific quote or narrow include: ${JSON.stringify(preview)}`,
     }
   }
   return { ok: true, match: matches[0] }

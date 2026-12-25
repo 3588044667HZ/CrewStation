@@ -140,6 +140,8 @@ describe("session.memory-view", () => {
     expect(ambiguous.ok).toBe(false)
     if (ambiguous.ok) return
     expect(ambiguous.error).toContain("ambiguous")
+    expect(ambiguous.error).toContain("message=msg_1")
+    expect(ambiguous.error).toContain("message=msg_2")
 
     const missing = MemoryView.resolve({
       sessionID: "ses_parent",
@@ -198,6 +200,24 @@ describe("session.memory-view", () => {
       excludeMessageID: "msg_1",
     })
     expect(excluded.ok).toBe(false)
+    if (excluded.ok) return
+    expect(excluded.error).toContain("current assistant message is excluded")
+  })
+
+  test("ambiguous tool matches report the tool and message locations", () => {
+    const duplicate = [
+      msg("msg_1", "assistant", [toolPart("prt_1", "same tool output")]),
+      msg("msg_2", "assistant", [toolPart("prt_2", "same tool output")]),
+    ]
+    const result = MemoryView.resolve({
+      sessionID: "ses_parent",
+      messages: duplicate,
+      selectors: [{ fromText: "same tool output", include: ["tool"] }],
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain("tool:read message=msg_1")
+    expect(result.error).toContain("tool:read message=msg_2")
   })
 
   test("explicit include selects reasoning and tool parts", () => {
