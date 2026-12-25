@@ -25,6 +25,9 @@
 | 自动项目记忆 | `.opencode/memory.md`                                                                                   | 新项目首次构建 prompt 时自动扫描 manifest/目录并生成项目记忆；不覆盖已有文件，不调用模型                                         |
 | 按需启用 MCP | `mcp`                                                                                                   | 模型可列出/启用/停用 `opencode.json` 中已配置的 MCP；不能新增 server、命令或 URL                                                 |
 | 语义引擎     | `read_view`（默认）/ `blast_radius` / `project_map` / `edit_batch` / `edit_transaction` / `verify_test` | 基于本机 JetBrains IDE 的无头分析：定义/引用/诊断/项目地图/事务编辑/读时对账；默认只暴露 read_view，其余经 `semantic.tools` 开启 |
+| 鸡血模式     | `experimental.boost`                                                                                     | 全局放宽输出/上下文/tool/压缩预算，提供 Safe / Boost / Max 预设；仍受模型与 provider 真实上限、权限边界约束                         |
+| 开发者模式   | `Settings → Developer`                                                                                   | 只读全局状态与诊断面板（Overview / Providers / Services / Storage / Diagnostics），以及 Boost 配置入口                           |
+| 备份服务器   | `backup-server/` · `Settings → Backup`                                                                  | 独立 Python 标准库分块备份服务 + 客户端定时/手动备份、快照列表与恢复规划；备份含敏感凭据，需安全存放                              |
 
 除此之外还有一批针对多代理场景的稳定性修复（见下文「稳定性修复」）。
 
@@ -138,6 +141,62 @@ context(session_id="ses_...")
 - 返回 model context limit、used、percent、remaining、over，以及 token breakdown。
 - 缺少 token 或模型 context limit 时返回 `unavailable`，不抛错。
 - 不新增 session schema 或 compact 工具。
+
+### 11. 鸡血模式（Boost）
+
+鸡血模式是本仓库对运行时安全限制的全局放宽，配置项为 `experimental.boost`，入口在 `Settings → Developer → Boost`（默认关闭）。它用于长文档、多文件、深推理等高压任务。
+
+| 预设 | `output_tokens` | `output_headroom_tokens` | `context_multiplier` / `context_max_chars` | `tool_output_multiplier` | `compaction_reserve_tokens` | `preserve_recent_tokens` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Safe | 32k | 0 | 1x / 160k | 1x | 20k | 15k |
+| Boost | 64k | 8k | 1.5x / 240k | 2x | 32k | 15k |
+| Max | 128k | 16k | 2x / 320k | 4x | 48k | 30k |
+
+- **输出预算**：`output_tokens + output_headroom_tokens`，上限仍 clamp 到 `model.limit.output`；headroom 用于降低 reasoning 吃满整轮、挤掉可见正文的风险。
+- **上下文预算**：`context_multiplier` 缩放 system prompt / context section 预算，`context_max_chars` 控制装配后的 system prompt 最大字符数。
+- **工具与压缩**：`tool_output_multiplier` 缩放通用 tool output 与 read 上限；`compaction_reserve_tokens` 是溢出压缩前预留的 tokens；`preserve_recent_tokens` 是压缩后原样保留的最近 tokens。
+- **边界**：Boost 不会突破模型/provider 真实上限，不影响权限 deny、认证、SQLite/HTTP body 或 semantic 授权边界；`enabled=false` 时所有 boost 字段被忽略。首版只写全局配置，不支持项目级/会话级 scope。
+- 提高限制会增加费用、内存占用与 provider 错误风险，建议只在需要时开启。
+
+```jsonc
+{
+  "experimental": {
+    "boost": {
+      "enabled": true,
+      "output_tokens": 64000,
+      "output_headroom_tokens": 8000,
+      "context_multiplier": 1.5,
+      "context_max_chars": 240000,
+      "tool_output_multiplier": 2,
+      "compaction_reserve_tokens": 32000,
+      "preserve_recent_tokens": 30000
+    }
+  }
+}
+```
+
+### 12. 开发者模式（Developer / 全局状态）
+
+设置中的 `Developer` 分区（中文界面显示“开发者”）用于人类调试与维护；其中的全局状态面板是只读的，不读取当前会话、消息、token 用量、权限请求或团队成员数据。
+
+- **入口**：`Settings → Developer → Status`；命令面板 `Open global status`；快捷键 `mod+shift+d`；标题栏状态弹层底部的 `Global status`。
+- **Overview**：GUI/server build 与一致性、health、版本/构建时间、平台、Server URL、认证类型（不显示凭据）、全局默认 `model`/`small_model`、构建不匹配等告警。
+- **Providers**：当前 provider 与模型数量、已配置/已认证数量、provider 列表与连接状态。
+- **Services**：活动目录的 MCP（区分 disabled、未连接/失败、已连接但无工具等）、LSP、Semantic、Plugins。
+- **Storage**：config/state/home/project 路径、Boost 当前限制、全局告警。
+- **Diagnostics**：全局错误与初始化错误、事件流连接状态与最近事件时间、DebugBar（FPS/INP/CLS/long task/memory）、桌面端导出日志（导出前脱敏）。
+- **Boost 入口**：同处 `Settings → Developer → Boost`，详见上一节。
+- **桌面端开发者工具**：桌面菜单 `Toggle Developer Tools`（`view.toggleDevTools`）可打开 Chromium DevTools 用于前端调试，不改变 server 状态。
+- 面板首版只读，不提供重启、停止服务或在线改配置按钮。
+
+### 13. 备份服务器（Backup Server）
+
+仓库内置 `backup-server/`，这是一个只依赖 Python 3.10+ 标准库的独立分块备份服务；它与客户端备份链路（`Settings → Backup` 与 `backup` CLI）配合，**不随 app 自动启动**。
+
+- **服务端**：`python server.py init --data-dir .\data` → `adduser` → `serve`（默认监听 `127.0.0.1:8787`，不带 TLS）。支持多用户隔离、Bearer Token 或 Basic 用户名/密码认证（明文不落盘，使用 scrypt 哈希）、`/admin` 管理后台、内容寻址 chunk（SHA-256）、追加写 pack（约 512 MiB 轮转）、zlib 压缩、SQLite WAL 索引、manifest 快照、`serve --keep N` 自动保留最近 N 份、只读全量自检 `verify`，以及磁盘剩余不足 2 GiB 时拒绝新 chunk（HTTP 507）。
+- **客户端**：`Settings → Backup` 可配置服务器 URL、用户名、Token/密码、5 段本地时区 cron（默认 `30 3 * * *`）和每日开关；支持“立即备份”和快照列表。CLI 提供 `backup setup` / `run` / `status` / `list` / `pull` / `restore-plan`。
+- **存储与内容**：客户端凭据位于 `<state>/backup/auth.json`（0600）且 UI 不回显；备份状态位于 `<state>/backup/status.json`。备份包含 SQLite 数据库快照（每 1 MiB 分块、manifest v1）、`auth.json`、`mcp-auth.json`、全局配置，以及可选的 tool-output、snapshot 和项目配置；不包含 `server-auth.json` 与 backup 自身凭据/状态。远程 restore 将 `data/*` 映射到当前 data root、`config/*` 映射到当前 config root。
+- **安全**：备份数据可能包含认证令牌、MCP 凭据、provider API key、会话和工具输出；请将备份服务器数据目录视为敏感数据。局域网/Tailscale 暴露时限制来源，通过 Tailscale Serve 或反向代理终止 TLS；详细部署与恢复/GC/自检说明见 `backup-server/README.md`。
 
 ---
 
@@ -503,3 +562,5 @@ curl http://127.0.0.1:4096/global/auth/session \
 - Basic 和 `?auth_token=` 仍兼容；新客户端不要再用 URL 传密码。
 - 无法设置请求头的 SSE/WebSocket 场景可使用 `?access_token=<accessToken>`。不要把长期 refresh token 放进 URL。
 - 登录接口仅使用 server 的单一账号；没有自助注册。生产环境请使用 HTTPS/Tailscale，并限制登录频率。
+
+如有readme中记录不到的细节，请移步至spec和各文档查看
